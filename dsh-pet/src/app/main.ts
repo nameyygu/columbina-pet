@@ -53,6 +53,8 @@ interface WebContentsLike {
 }
 interface ElectronApp {
   whenReady(): Promise<void>;
+  getPath(name: 'appData' | 'userData'): string;
+  setPath(name: 'userData', path: string): void;
   requestSingleInstanceLock(): boolean;
   exit(code?: number): void;
   on(event: 'web-contents-created', listener: (event: unknown, contents: WebContentsLike) => void): void;
@@ -68,6 +70,20 @@ const { app, session } = createRequire(import.meta.url)('electron') as {
 const here = dirname(fileURLToPath(import.meta.url));
 const packageRoot = resolve(here, '..');
 const helperMain = join(packageRoot, 'runtime', 'electron-helper', 'main.js');
+
+// A named desktop launcher can select one isolated pet profile without changing
+// the environment inherited by WMI-created processes. Default launches keep the
+// original bundled data directory and behavior.
+const petProfileArg = process.argv.find((arg) => arg.startsWith('--pet-profile='));
+const petProfile = petProfileArg?.slice('--pet-profile='.length);
+if (petProfile === 'fish' || petProfile === 'nahida' || petProfile === 'columbina') {
+  process.env.DSH_PET_PROFILE = petProfile;
+  process.env.DSH_HOME = join(dirname(process.execPath), 'profiles', petProfile, 'data');
+  process.env.DSH_PET_USE_ENV_HOME = '1';
+  // Each role gets its own Chromium profile and single-instance lock, so users
+  // can enable any combination of the three role-specific startup shortcuts.
+  app.setPath('userData', join(app.getPath('appData'), `dsh-pet-${petProfile}`));
+}
 
 const log = (message: string): void => console.log(`[dsh-pet-app] ${message}`);
 

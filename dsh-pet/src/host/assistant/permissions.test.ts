@@ -144,6 +144,6 @@ test('resolveWorkspaceRoot：DSH_HOME 上一级像安装目录时用上一级', 
   // 用一个真实存在的目录做判据：本仓库根（含 dsh-pet 子目录，但不含那三个标记）→ 不应认成安装目录
   const fakeHome = resolve('C:\\nonexistent-app\\data');
   const out = resolveWorkspaceRoot(fakeHome);
-  // 因为 C:\nonexistent-app 下没有 dsh-pet.exe/resources/启动桌宠.bat，会退回 data/workspace
+  // 因为 C:\nonexistent-app 下没有 dsh-pet.exe/resources/Start-Pet-Profile.vbs，会退回 data/workspace
   assert.equal(out, join(resolve('C:\\nonexistent-app\\data'), 'workspace'));
 });

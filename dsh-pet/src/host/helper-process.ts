@@ -135,6 +135,11 @@ export function hasGraphicalDisplay(): boolean {
 }
 
 export function dshHomeDir(): string {
+  // 独立启动器可以显式选择一套宠物数据（例如只启动纳西妲或哥伦比娅）。
+  // 绿色包默认仍优先使用 exe 旁边的 data；只有启动器明确打开此开关时才覆盖它。
+  if (process.env.DSH_PET_USE_ENV_HOME === '1' && process.env.DSH_HOME) {
+    return process.env.DSH_HOME;
+  }
   // 绿色分发优先：程序目录旁边**真的存在** data\dsh-pet\ 时就用它，压过系统 DSH_HOME。
   //
   // 为什么这条必须排第一（2026-10-27 实测踩到）：

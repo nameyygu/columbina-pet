@@ -44,7 +44,7 @@ export function resolveWorkspaceRoot(dshHome: string): string {
     const parent = dirname(resolve(home));
     // 只有当上一级确实像「桌宠安装目录」时才认——否则退回数据根下的 workspace，
     // 防止 DSH_HOME 恰好是某个浅层目录（如 C:\Users\x）时把主目录当工作区。
-    const looksLikeApp = ['dsh-pet.exe', 'resources', '启动桌宠.bat'].some((mark) =>
+    const looksLikeApp = ['dsh-pet.exe', 'resources', 'Start-Pet-Profile.vbs'].some((mark) =>
       existsSync(join(parent, mark)),
     );
     if (looksLikeApp) return parent;
