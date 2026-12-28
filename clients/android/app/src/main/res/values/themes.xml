@@ -1,0 +1,10 @@
+<resources>
+<style name="Theme" parent="android:style/Theme.Material.NoActionBar">
+<item name="android:fontFamily">sans</item>
+<item name="android:colorAccent">#94adff</item>
+<item name="android:windowBackground">#0f1218</item>
+<item name="android:windowLightStatusBar">false</item>
+<item name="android:windowLightNavigationBar">false</item>
+</style>
+<style name="Transparent" parent="Theme"><item name="android:windowIsTranslucent">true</item><item name="android:windowBackground">@android:color/transparent</item><item name="android:backgroundDimEnabled">false</item></style>
+</resources>

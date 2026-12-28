@@ -1,0 +1,47 @@
+plugins { id 'com.android.application' version '8.7.3' }
+def releaseInfo = new groovy.json.JsonSlurper().parse(file('../../release.json'))
+android {
+    buildFeatures { buildConfig true }
+    sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/companion/assets'))
+    sourceSets.main.res.srcDir(layout.buildDirectory.dir('generated/companion/res'))
+    namespace 'cn.moon.pet'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'cn.moon.pet.columbina'
+        minSdk 28
+        targetSdk 35
+        versionCode releaseInfo.androidVersionCode
+        versionName releaseInfo.version
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildTypes {
+        debug { applicationIdSuffix ".test" }
+        release {
+            if (System.getenv('MOON_STORE')) {
+                signingConfigs.create("localKey") {
+                    storeFile file(System.getenv('MOON_STORE'))
+                    storePassword System.getenv('MOON_PASS')
+                    keyAlias 'moon'
+                    keyPassword System.getenv('MOON_PASS')
+                }
+                signingConfig signingConfigs.localKey
+            }
+        }
+    }
+}
+
+tasks.register('stageCompanionArt', Exec) {
+    def shared = file('../../shared')
+    inputs.files(fileTree(shared), file('src/main/assets/faces.json'))
+    def pack = providers.environmentVariable('COLUMBINA_ART')
+    inputs.property('artDirectory', pack.orElse(''))
+    if (pack.isPresent()) inputs.files(fileTree(pack.get()) {
+        include 'assets/anim/*', 'assets/faces/*', 'assets/self_identity/参考图/*.png', 'res/drawable/moon.png'
+    })
+    // External packs and keys are intentionally outside Gradle's input snapshots.
+    outputs.upToDateWhen { false }
+    outputs.cacheIf { false }
+    outputs.dir(layout.buildDirectory.dir('generated/companion'))
+    commandLine 'node', new File(shared, 'art.js').absolutePath
+}
+tasks.named('preBuild').configure { dependsOn('stageCompanionArt') }

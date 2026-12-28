@@ -1,0 +1,8 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>分享屏幕</title><link rel="stylesheet" href="share.css"></head>
+<body><img id="frame" alt="" draggable="false"><canvas id="marks"></canvas>
+<div id="box" hidden><span id="size"></span></div>
+<div id="tip" role="status">想给我看哪里？点一下窗口，或拖动框出一块 · Esc 取消</div>
+<div id="tools" role="toolbar" aria-label="选区操作" hidden>
+<button data-tool="rect" title="矩形标注">矩形</button><button data-tool="arrow" title="箭头标注">箭头</button><button data-tool="pen" title="自由画笔">画笔</button><input id="color" aria-label="标注颜色" title="标注颜色" type="color" value="#ff4545"><button id="undo" title="Ctrl + Z">撤销</button><i></i>
+<button id="cancel" title="Esc">取消</button><button id="copy" title="双击选区、Enter 或 Ctrl + C">复制</button><button id="send">分享给她</button></div>
+<script src="share.js"></script></body></html>

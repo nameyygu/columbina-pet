@@ -1,0 +1,18 @@
+{
+  "format": "columbina.memory",
+  "version": 1,
+  "items": [
+    {
+      "text": "海边散步",
+      "pin": false
+    },
+    {
+      "text": "海边散步",
+      "pin": true
+    },
+    {
+      "text": "Rain ☔",
+      "pin": false
+    }
+  ]
+}

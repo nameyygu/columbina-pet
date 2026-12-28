@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "names": {},
+  "strong": {
+    "纸风车": "Demo1"
+  },
+  "scope": {},
+  "ambiguous": {},
+  "pairs": {},
+  "context": [],
+  "affinity": {},
+  "entries": {
+    "Demo1": {
+      "kind": "亲历",
+      "people": [],
+      "topics": [
+        "纸风车"
+      ],
+      "links": []
+    }
+  }
+}
