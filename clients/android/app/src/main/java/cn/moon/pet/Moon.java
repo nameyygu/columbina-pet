@@ -27,7 +27,7 @@ public class Moon extends Application {
     static Main main;
     static PetService pet;
     static volatile boolean busy;
-    static String persona;
+    static volatile String persona;
     static String identityProfile="";
     static JSONArray faces;
     static final Random rand=new Random();
@@ -61,13 +61,14 @@ public class Moon extends Application {
         if(!prefs.contains("screen_minutes"))put("screen_minutes","30");
         try{
             Profile.load();
-            persona=StoryMemory.characterCard();
+            persona=Persona.load(this);
             faces=new JSONArray(read(getAssets().open("faces.json")));
             identityProfile=Profile.data.optString("identity");
         }catch(Exception e){throw new RuntimeException(e);}
         db=openOrCreateDatabase("moon.db",MODE_PRIVATE,null);
         db.execSQL("create table if not exists entries(id integer primary key autoincrement,kind text,body text,stamp integer,pin integer,face integer)");
         try(Cursor result=db.rawQuery("PRAGMA secure_delete=ON",null)){result.moveToFirst();}
+        ChatTone.init();
         Diagnostics.init();
         if(!flag("welcome")){
             put("welcome","1");put("last",""+System.currentTimeMillis());
@@ -81,7 +82,9 @@ public class Moon extends Application {
         ContentValues values=new ContentValues();
         values.put("kind",kind);values.put("body",body);values.put("stamp",System.currentTimeMillis());
         values.put("pin",0);values.put("face",face);
-        return db.insertOrThrow("entries",null,values);
+        long added=db.insertOrThrow("entries",null,values);
+        if(!kind.equals("fact"))ui.post(Review::prune);
+        return added;
     }
     static void remember(String s){
         s=clip(s.trim(),400); if(s.isEmpty()||s.equals("无")||s.equals("null"))return;
@@ -149,7 +152,7 @@ public class Moon extends Application {
     }
     static void say(String s,int face,boolean proactive,Diagnostics trace){
         finishReply();
-        long entry=add("her",s,face);
+        long entry=add(Intimacy.kind("her",Intimacy.active(false,proactive)),s,face);
         trace.finish(entry);
         String[] lines=Voice.parts(s);
         if(lines.length==2){

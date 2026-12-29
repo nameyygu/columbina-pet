@@ -2,7 +2,7 @@
 
 Native Java Android app. JDK 21, Gradle 8.9, Android Gradle Plugin 8.7.3, compile SDK 36, target SDK 35, minimum SDK 28 (Android 9). Install Node.js 24 for shared art staging. Use Android Studio or run gradlew.bat :app:assembleDebug. The debug package has the .test suffix. Use a release build for personal data.
 
-The packaged character card is in app/src/main/assets/persona.txt. Settings only edits the relationship and form of address. Legacy persona preferences are ignored. See the file overrides below. Diagnostics hides the system prompt for all protocols, including previously stored requests on export. The AI service still receives the full prompt. Local assets and traffic to a user-selected endpoint are not a secrecy boundary.
+A saved custom card overrides the local config/persona.txt or staged profile. Reset to default and save to use the original provider again. See the file overrides below. Diagnostics hides the system prompt for all protocols, including previously stored requests on export. The AI service still receives the full prompt. Local assets and traffic to a user-selected endpoint are not a secrecy boundary.
 
 - Main and Design implement the chat, settings, memory editor and character display.
 - Moon handles SQLite, preferences, memory selection and Android Keystore.
@@ -23,3 +23,21 @@ Screen observation uses a foreground MediaProjection session for a configurable 
 ## 本机资料
 
 三端共用的人设包、可选剧情库和导入位置见 [跨端指南](../README.md)。配置变更后重新启动应用。调试包带有使用虚构数据的记忆导入导出测试。
+
+## Optional Android chat features
+
+Android only. The editor sends the active card to the configured provider. Optional image notes support follow-up questions without resending old pictures. Native search and Tavily are alternatives; search requests may send a query to a separate provider. Keep real keys and personal assets outside source control.
+
+For offline tests run PowerShell 7 with JDK 17+ and Python 3 on PATH:
+    ./offline/check.ps1 -AndroidJar <path-to-android.jar> -JsonJar <path-to-org.json-runtime-jar>
+The isolated test doubles are outside app/src. Use the regular Gradle build for the application.
+
+### Image follow-ups
+
+With image memory enabled, the latest 18 messages bound the lifetime of per-image notes. Ask about a numbered picture or compare two pictures. Missing details are not assigned to a different picture. Notes can be included in both chat modes and in diagnostics. Clear chat to delete the records.
+
+Screenshot uploads default to JPEG quality 85, longest edge at most 1600 px. Full-size PNG is optional. Album imports keep their existing size limits. Opt-in manual review keeps the latest batch in process memory for up to ten minutes and 18 messages, subject to memory limits. Select an image under + and confirm before resending.
+
+### Optional 18+ replies
+
+Disabled by default. Confirmation enables a separate 18-message context for manual text, without search or automatic learning. Images and proactive messages use the ordinary path. Turning this off hides rather than erases local entries. Diagnostics, overlays and manual exports are not privacy boundaries.

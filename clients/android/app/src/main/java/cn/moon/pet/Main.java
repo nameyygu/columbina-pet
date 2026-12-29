@@ -276,7 +276,7 @@ public class Main extends Activity {
         attachment.removeAllViews();
         boolean loading=loadingPhotos!=null;
         attachment.setVisibility(photos.isEmpty()&&!loading?View.GONE:View.VISIBLE);
-        edit.setHint(photos.isEmpty()?"和她说点什么…":"配点文字，也可以留空");
+        edit.setHint(photos.isEmpty()?(Intimacy.enabled()?"18+ · 亲密对话…":"和她说点什么…"):"配点文字，也可以留空");
         if(loading){
             flex(attachment,label(this,"正在读取 "+loadingPhotos.size()+" 张图片…",13,MUTED));
             attachment.addView(button(this,"取消",0,()->{loadingPhotos=null;showAttachment();}));
@@ -320,14 +320,14 @@ public class Main extends Activity {
     }
     void more(){
         String screenItem=Capture.isActive()?"发送当前屏幕给哥伦比娅":"授权整个屏幕";
-        new AlertDialog.Builder(this).setItems(new String[]{screenItem,"停止屏幕观察","表情相册 · "+faces.length()+" 张","记一件事","配置 AI"},(a,i)->{
+        new AlertDialog.Builder(this).setItems(new String[]{screenItem,"停止屏幕观察","表情相册 · "+faces.length()+" 张","记一件事","配置 AI","重看最近图片"},(a,i)->{
             if(i==0){
                 if(!Brain.ready()){toast("需要先配置支持图片的模型");api();}
                 else if(Capture.isActive())Capture.requestCapture();
                 else startActivity(new Intent(this,Look.class));
             }
             if(i==1){if(Capture.isActive())stopService(new Intent(this,Capture.class));else toast("屏幕观察尚未开启");}
-            if(i==2)album();if(i==3)fact(-1,"",false);if(i==4)api();
+            if(i==2)album();if(i==3)fact(-1,"",false);if(i==4)api();if(i==5)Review.show(this);
         }).show();
     }
     void album(){
@@ -365,12 +365,12 @@ public class Main extends Activity {
     }
     void refresh(){
         status();if(history==null)return;history.removeAllViews();
-        try(Cursor c=db.rawQuery("select id,kind,body,stamp,face from (select * from entries where kind!='fact' order by id desc limit "+(limit+1)+") order by id",null)){
+        try(Cursor c=db.rawQuery("select id,kind,body,stamp,face from (select * from entries where kind!='fact' "+(Intimacy.enabled()?"":"AND kind NOT IN ('intimate_me','intimate_her') ")+"order by id desc limit "+(limit+1)+") order by id",null)){
             long prev=0;
             if(c.getCount()>limit){c.moveToFirst();history.addView(button(this,"查看更早消息",0,()->{limit+=40;int h=history.getHeight(),y=scroll.getScrollY();refresh();scroll.post(()->{if(history!=null)scroll.scrollTo(0,history.getHeight()-h+y);});}),-1,-2);}
             while(c.moveToNext()){
                 long id=c.getLong(0),ts=c.getLong(3);
-                String k=c.getString(1),s=c.getString(2);boolean me=k.equals("me")||k.equals("screen")||k.equals("photo");
+                String k=c.getString(1).replaceFirst("^intimate_",""),s=ChatTone.display(k,c.getString(2));boolean me=k.equals("me")||k.equals("screen")||k.equals("photo");
                 if(ts-prev>900000){TextView date=label(this,Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MM月dd日  HH:mm")),12,MUTED);date.setGravity(Gravity.CENTER);history.addView(date,-1,d(34));}
                 prev=ts;
                 LinearLayout wrap=line(this,true);wrap.setGravity(me?Gravity.RIGHT:Gravity.LEFT);
@@ -381,8 +381,9 @@ public class Main extends Activity {
                 TextView t=label(this,chunks[part],15,k.equals("error")?PINK:FG);t.setBackground(box(me?BLUE:0xff202937,16));t.setPadding(d(14),d(10),d(14),d(10));t.setMaxWidth((int)(getResources().getDisplayMetrics().widthPixels*.79));
                 t.setOnLongClickListener(v->{new AlertDialog.Builder(this).setItems(new String[]{"复制","加入长期记忆","删除这条消息"},(a,i)->{
                     if(i==0)getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("消息",s));
-                    if(i==1)fact(-1,s,false);if(i==2){db.delete("entries","id=?",new String[]{""+id});refresh();}
+                    if(i==1)fact(-1,s,false);if(i==2){Review.clear();db.delete("entries","id=?",new String[]{""+id});refresh();}
                 }).show();return true;});
+                NativeSearch.links(t);
                 wrap.addView(t,-2,-2);
                 }
                 if(k.equals("error")){
@@ -410,19 +411,43 @@ public class Main extends Activity {
         gap(page,10);page.addView(label(this,name,14,MUTED));gap(page,6);EditText e=input(this,value,hint,multi);page.addView(e,-1,-2);return e;
     }
     void toggle(String key,String name){
-        Switch v=new Switch(this);v.setText(name);v.setTextSize(15);v.setTextColor(FG);v.setChecked(flag(key));v.setOnCheckedChangeListener((b,on)->put(key,on?"1":"0"));page.addView(v,-1,d(52));
+        Switch v=new Switch(this);v.setText(name);v.setTextSize(15);v.setTextColor(FG);v.setChecked(flag(key));v.setOnCheckedChangeListener((b,on)->{put(key,on?"1":"0");if(!on&&(key.equals("plus_images")||key.equals("vision_review")))Review.clear();});page.addView(v,-1,d(52));
+    }
+    void intimacySwitch(){
+        Switch sw=new Switch(this);
+        sw.setText("亲密回应（18+）");
+        sw.setTextColor(FG);
+        sw.setTextSize(15);
+        sw.setChecked(Intimacy.enabled());
+        sw.setOnClickListener(v->{
+            boolean next=sw.isChecked();
+            sw.setChecked(Intimacy.enabled());
+            if(busy||Brain.pending!=null){toast("请等待当前回复");return;}
+            if(!next){put(Intimacy.KEY,"0");sw.setChecked(false);finishReply();return;}
+            new AlertDialog.Builder(this).setTitle("开启亲密回应？")
+                .setMessage("仅限成年人。你扮演旅行者，与她都是成年人，彼此非常亲密。她会按自己的意愿用非露骨的台词回应亲密举动，双方都可以随时停下。模型仍可能拒绝。\n\n文字会发给所选 AI，保存在本机，并可出现在浮窗、诊断及导出日志中。关闭会隐藏这些消息，再开启可继续。清空聊天会同时删除两种模式的记录。")
+                .setNegativeButton("取消",null)
+                .setPositiveButton("我已满 18 岁，开启",(d,w)->{
+                    if(busy||Brain.pending!=null){toast("请等待当前回复");return;}
+                    finishReply();put(Intimacy.KEY,"1");sw.setChecked(true);
+                }).show();
+        });
+        page.addView(sw,-1,d(52));
+        note("仅限主动文字聊天。亲密对话使用独立上下文，暂停联网与自动记忆。看屏、相册和主动问候沿用普通模式。开启看图记忆后可引用近期画面笔记。");
     }
     void settings(){
-        section("settings","设置");note("哥伦比娅   /   手机版 "+BuildConfig.VERSION_NAME);
+        section("settings","设置");note("哥伦比娅   /   "+BuildConfig.VERSION_NAME);
         item("AI 接口与模型                                   ›",this::api);
+        item("人设与角色卡                                      ›",new Persona(this));
         item("称呼与关系                                        ›",this::relationship);
+        intimacySwitch();
         item("长期记忆                                            ›",this::memory);
         item("桌宠与悬浮窗                                    ›",this::overlay);
         item("主动聊天、天气与提醒                     ›",this::care);
         item("聊天日志与诊断                              ›",this::diagnostics);
         note("记忆和聊天记录保存在这台手机。配置 AI 后，你选择的服务会收到聊天所需的上下文，包括称呼与关系、相关记忆、近期对话、时间、电量和天气。屏幕观察首次授权后默认保持 30 分钟，期间可跨应用截图，确认发送后才上传。");
         note("诊断记录"+(flag("diagnostics")?"已开启":"已关闭")+"。开启后会在本机保存模型请求和返回的文字，可在「聊天日志与诊断」中管理。");
-        item("清空聊天记录",()->confirm("删除聊天记录和诊断信息？长期记忆会保留。",()->{db.delete("entries","kind!='fact'",null);prefs.edit().remove("session").apply();toast("已清空对话");}));
+        item("清空聊天记录",()->confirm("删除普通和亲密对话的全部聊天记录和诊断信息？长期记忆会保留。",()->{Review.clear();db.delete("entries","kind!='fact'",null);prefs.edit().remove("session").apply();toast("已清空对话");}));
         note("返回上一页时，输入框里的更改需要先保存。开关即时生效。");
     }
     void confirm(String s,Runnable r){new AlertDialog.Builder(this).setMessage(s).setNegativeButton("取消",null).setPositiveButton("确定",(a,b)->{if(!busy&&Brain.pending==null)r.run();else toast("请等待当前回复");}).show();}
@@ -453,9 +478,9 @@ public class Main extends Activity {
     void api(){new AiSettings(this);}
     void relationship(){
         section("relationship","称呼与关系");
-        EditText rel=field("她怎么称呼你、你们是什么关系",get("relation","自然相处"),"例如：叫我小月，我们是好朋友",true);
+        EditText rel=field("她怎么称呼你、你们是什么关系",Persona.relation(),"例如：叫我小月，我们是好朋友",true);
         rel.setMinLines(3);
-        note("这里只设置你们之间的称呼和关系。留空保存会恢复为自然相处。");
+        note("这里只设置你们之间的称呼和关系。留空恢复为旅行者「空」。完整人设请到「人设与角色卡」中编辑。");
         primary("保存关系",()->{
             String value=stripWhitespace(rel.getText().toString());
             put("relation",value.isEmpty()?"自然相处":value);
