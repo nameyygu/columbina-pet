@@ -65,6 +65,7 @@ public class PetService extends Service {
         if(extra!=null){try{wm.removeViewImmediate(extra);}catch(Exception ignored){}extra=null;}
     }
     void remove(){
+        dragging=false;
         clear();if(doll!=null){try{wm.removeViewImmediate(doll);}catch(Exception ignored){}doll=null;}
     }
     // The system picker can temporarily suppress overlays. Keep user intent separate
@@ -101,23 +102,37 @@ public class PetService extends Service {
         catch(Exception e){toast("请打开哥伦比娅，允许后台弹出界面");}
     }
     void gestures(){
+        Doll target=doll;
         GestureDetector detector=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
             public boolean onDown(MotionEvent e){return true;}
-            public boolean onSingleTapConfirmed(MotionEvent e){if(doll!=null&&!dragging){doll.play("点击回应",false);quick();}return true;}
-            public boolean onDoubleTap(MotionEvent e){if(doll!=null){doll.play(pick(touch),false);bubble(Voice.touchLine());}return true;}
-            public void onLongPress(MotionEvent e){if(doll!=null&&!dragging)menu();}
+            public boolean onSingleTapConfirmed(MotionEvent e){if(doll==target&&!dragging){doll.play("点击回应",false);quick();}return true;}
+            public boolean onDoubleTap(MotionEvent e){if(doll==target){doll.play(pick(touch),false);bubble(Voice.touchLine());}return true;}
+            public void onLongPress(MotionEvent e){if(doll==target&&!dragging)menu();}
         });
         doll.setOnTouchListener(new View.OnTouchListener(){
-            float x,y;int left,top;
+            float x,y;int left,top;boolean active;
+            final int slop=ViewConfiguration.get(PetService.this).getScaledTouchSlop();
             public boolean onTouch(View v,MotionEvent e){
-                detector.onTouchEvent(e);
-                switch(e.getActionMasked()){
-                    case 0:x=e.getRawX();y=e.getRawY();left=pos.x;top=pos.y;dragging=false;break;
-                    case 2:
-                        int dx=(int)(e.getRawX()-x),dy=(int)(e.getRawY()-y);
-                        if(!dragging&&Math.hypot(dx,dy)>d(7)){dragging=true;clear();doll.play("被拎起悬空",true);}
-                        if(dragging)move(left+dx,top+dy);break;
-                    case 1:case 3:if(dragging){save();doll.play("原地蹲下",false);dragging=false;}break;
+                int action=e.getActionMasked();
+                if(action==MotionEvent.ACTION_DOWN){
+                    x=e.getRawX();y=e.getRawY();left=pos.x;top=pos.y;active=true;dragging=false;
+                }
+                if(!active)return true;
+                boolean cancel=action==MotionEvent.ACTION_POINTER_DOWN||action==MotionEvent.ACTION_CANCEL;
+                if(action==MotionEvent.ACTION_MOVE||action==MotionEvent.ACTION_UP){
+                    int dx=Math.round(e.getRawX()-x),dy=Math.round(e.getRawY()-y);
+                    if(!dragging&&Math.hypot(dx,dy)>=slop){
+                        dragging=true;cancel=true;clear();doll.play("被拎起悬空",true);
+                    }
+                    if(dragging)move(left+dx,top+dy);
+                }
+                if(cancel){
+                    MotionEvent stop=MotionEvent.obtain(e);
+                    stop.setAction(MotionEvent.ACTION_CANCEL);detector.onTouchEvent(stop);stop.recycle();
+                }else if(!dragging)detector.onTouchEvent(e);
+                if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
+                    active=false;
+                    if(dragging){save();doll.play("原地蹲下",false);dragging=false;}
                 }
                 return true;
             }

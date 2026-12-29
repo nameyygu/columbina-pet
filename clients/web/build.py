@@ -21,7 +21,7 @@ def build():
             shutil.copyfile(WEB / name, app / name)
         public = app / "public"
         public.mkdir()
-        for name in ("app.js", "index.html", "style.css", "vault.js", "memory.js", "relationship.js"):
+        for name in ("app.js", "index.html", "style.css", "vault.js", "memory.js", "relationship.js", "stage-drag.js"):
             shutil.copyfile(WEB / "public" / name, public / name)
         package = {"name":"columbina-web","private":True,"version":version if version.count(".")==2 else version+".0",
                    "scripts":{"start":"node server.js"},"engines":{"node":">=24"}}

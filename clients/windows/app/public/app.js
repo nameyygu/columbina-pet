@@ -1,3 +1,4 @@
+import {bindStageDrag} from './stage-drag.js'
 import {bindRelationship} from './relationship.js'
 import {pickMemory, downloadMemory, mergeMemory} from './memory.js'
 import {openVault} from './vault.js'
@@ -84,31 +85,13 @@ function motion(s){
   for(const [r,n] of [[/晚安|睡吧|困了/,'打瞌睡'],[/难过|不开心|委屈|抱抱/,'轻轻点头'],[/开心|真好|庆祝|恭喜/,'开心跳跃'],[/害羞|想你|喜欢你/,'害羞低头'],[/[？?]$/,'歪头']])if(r.test(s))return play(n)
   play(pick(['点头','碎碎念-前倾聆听','轻轻点头']))
 }
-const pet=$('#pet')
-let start=null,offset=0,moved=false
-pet.onpointerdown=e=>{
-  pet.setPointerCapture(e.pointerId)
-  start=e.clientX-offset
-  moved=false
-}
-pet.onpointermove=e=>{
-  if(start===null)return
-  if(!moved&&Math.abs(e.clientX-start-offset)<8)return
-  if(!moved)play('被拎起悬空')
-  moved=true
-  const max=pet.parentElement.clientWidth/2-pet.clientWidth*.26
-  offset=Math.max(-max,Math.min(max,e.clientX-start))
-  pet.style.marginLeft=offset+'px'
-}
-pet.onlostpointercapture=()=>{start=null;if(moved)play('原地蹲下')}
-pet.onclick=e=>{
-  if((moved&&e.detail)||!status)return
+bindStageDrag($('#pet'),play,()=>{
+  if(!status)return
   taps=Date.now()-lastTap<6000?Math.min(2,taps+1):0
   lastTap=Date.now()
   play(pick(['点击回应','害羞低头','开心跳跃','歪头','抖一抖','被吓一跳','点头','前倾好奇','轻轻点头','原地蹲下','旋转展示']))
   say(pick(status.touch[taps]))
-}
-window.addEventListener('resize',()=>{offset=0;pet.style.marginLeft='0'})
+})
 play('待机呼吸',true)
 
 let status,vault,state,faces,limit=36,busy=false,photos=[],loading=false,weather='',controller

@@ -262,14 +262,14 @@ function handlers(){
   bind('full-chat','chat',showChat)
   bind('pet-menu','pet',()=>menu().popup({window:pet}))
   bind('pet-touch','pet',()=>pick(lines.touch[0]))
-  bind('drag-start','pet',()=>{
-    const p=screen.getCursorScreenPoint(),b=pet.getBounds()
-    drag={dx:p.x-b.x,dy:p.y-b.y}
+  bind('drag-start','pet',(x,y)=>{
+    if(!Number.isFinite(x)||!Number.isFinite(y))return
+    const b=pet.getBounds()
+    drag={dx:x-b.x,dy:y-b.y}
   })
-  bind('drag-move','pet',()=>{
-    if(!drag)return
-    const p=screen.getCursorScreenPoint()
-    move(p.x-drag.dx,p.y-drag.dy)
+  bind('drag-move','pet',(x,y)=>{
+    if(!drag||!Number.isFinite(x)||!Number.isFinite(y))return
+    move(x-drag.dx,y-drag.dy)
   })
   bind('drag-end','pet',()=>{drag=null;savePet()})
 }

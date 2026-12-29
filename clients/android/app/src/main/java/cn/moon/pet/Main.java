@@ -147,18 +147,33 @@ public class Main extends Activity {
         bubble=label(this,"",14,0xff14181f);bubble.setMaxLines(3);bubble.setEllipsize(TextUtils.TruncateAt.END);bubble.setMaxWidth(d(300));bubble.setBackground(box(0xfff3f6fb,15));bubble.setElevation(d(4));bubble.setPadding(d(14),d(8),d(14),d(8));bubble.setVisibility(View.GONE);
         FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);bp.topMargin=d(15);stage.addView(bubble,bp);
 
+        View stagePet=doll;
+        stage.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            float ratio=Math.max(-1000,Math.min(1000,num("stagePosition",0)))/1000f;
+            stagePet.setTranslationX(ratio*stageLimit(stage,stagePet));
+        });
         doll.setOnTouchListener(new View.OnTouchListener(){
-            float origin,dx;boolean moved;
+            float x,y,offset;boolean active,moved;
+            final int slop=ViewConfiguration.get(Main.this).getScaledTouchSlop();
             public boolean onTouch(View v,MotionEvent e){
-                if(e.getAction()==0){origin=e.getRawX();dx=v.getTranslationX();moved=false;}
-                if(e.getAction()==2){
-                    float diff=e.getRawX()-origin;
-                    if(Math.abs(diff)>d(8)&&!moved){moved=true;doll.play("被拎起悬空",true);}
-                    if(moved){float max=(stage.getWidth()-v.getHeight()*.62f)/2;v.setTranslationX(Math.max(-max,Math.min(max,dx+diff)));}
+                int action=e.getActionMasked();
+                if(action==MotionEvent.ACTION_DOWN){
+                    x=e.getRawX();y=e.getRawY();offset=v.getTranslationX();active=true;moved=false;
+                    return true;
                 }
-                if(e.getAction()==1){
-                    if(moved)doll.play("原地蹲下",false);
-                    else {doll.play(pick(touch),false);speak(Voice.touchLine());}
+                if(!active)return true;
+                float max=stageLimit(stage,v);
+                if(action==MotionEvent.ACTION_MOVE||action==MotionEvent.ACTION_UP){
+                    float dx=e.getRawX()-x;
+                    if(!moved&&Math.hypot(dx,e.getRawY()-y)>=slop){moved=true;doll.play("被拎起悬空",true);}
+                    if(moved)v.setTranslationX(Math.max(-max,Math.min(max,offset+dx)));
+                }
+                if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
+                    active=false;
+                    if(moved){
+                        doll.play("原地蹲下",false);
+                        if(max>0)put("stagePosition",String.valueOf(Math.round(v.getTranslationX()/max*1000)));
+                    }else if(action==MotionEvent.ACTION_UP){doll.play(pick(touch),false);speak(Voice.touchLine());}
                 }
                 return true;
             }
@@ -176,6 +191,7 @@ public class Main extends Activity {
         edit.setOnFocusChangeListener((v,f)->{if(f)scroll.postDelayed(()->{if(history!=null)scroll.fullScroll(View.FOCUS_DOWN);},330);});
         showAttachment();status();refresh();root.requestApplyInsets();
     }
+    float stageLimit(View stage,View view){return Math.max(0,(stage.getWidth()-view.getHeight()*.62f)/2);}
     void pickPhoto(){
         if(loadingPhotos!=null)return;
         int remaining=MAX_PHOTOS-photos.size();
