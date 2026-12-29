@@ -2,13 +2,13 @@
 
 ## Android、Windows 与 Web 跨端版
 
-手机悬浮桌宠、Windows 独立桌宠和浏览器聊天共用 1.18 客户端版本，支持长期记忆跨端导入导出。下载和构建入口见[跨端客户端指南](clients/README.md) · [GitHub Release](https://github.com/nameyygu/columbina-pet/releases/tag/clients-v1.18)。
+手机悬浮桌宠、Windows 独立桌宠和浏览器聊天支持离线互动、图片聊天和跨端迁移长期记忆。下载和构建入口见[跨端客户端指南](clients/README.md) · [GitHub Release](https://github.com/nameyygu/columbina-pet/releases/latest)。
 
 ## DeepSeek Harness 桌面插件
 
 > **本项目是 [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet)（MIT）的二次开发分支。**
-> 上游提供完整的 dsh-pet 插件与素材生成链；本分支在其上做了六项功能修复与扩展：
-> 托盘显示/隐藏真正生效、碎碎念气泡、显示位置子菜单、独立模式设置页的宠物人设卡、
+> 上游提供完整的 dsh-pet 插件与素材生成链；本分支改进了以下功能：
+> 托盘显示/隐藏真正生效、碎碎念气泡、显示位置子菜单、
 > AI 对话回复回显、以及新增的对话历史页（压缩前原文 + 压缩后摘要）。
 > 代码部分继续沿用上游 MIT 授权；**角色素材不在授权范围内**，详见 [LICENSE](./LICENSE)。
 

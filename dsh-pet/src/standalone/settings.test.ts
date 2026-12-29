@@ -123,7 +123,6 @@ test('settings browser script strips fragment, keeps key write-only and explicit
     document: { getElementById: element, createElement: () => node() },
     fetch: async (url: string, options: { method: string; body?: string; headers: Record<string, string> }) => {
       requests.push({ url, options });
-      // 人设卡与对话历史直接打宿主的宠物路由，返回体与 /standalone-ai/settings 不同。
       const body = url.startsWith('/dsh-pet-7340/config')
         ? { main: { pets: [{ id: 'main', name: '蓝毛小女仆' }] } }
         : url.startsWith('/dsh-pet-7340/pet-persona')
@@ -150,7 +149,6 @@ test('settings browser script strips fragment, keeps key write-only and explicit
   element('apiKey').value = 'write-only-fake-key';
   await element('settings').listeners.submit({ preventDefault() {} });
   assert.equal(element('apiKey').value, '');
-  // 人设卡 / 对话历史也会打本机接口，故只挑设置本体那几次请求按顺序断言（用取值函数，数组会增长）。
   const settingsRequests = () => requests.filter(({ url }) => url === '/standalone-ai/settings');
   assert.equal(JSON.parse(settingsRequests()[1].options.body ?? '{}').apiKey, 'write-only-fake-key');
   element('clearApiKey').checked = true;

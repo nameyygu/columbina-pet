@@ -91,13 +91,13 @@ export const ID_FORBIDDEN = /[\\/:\x00-\x1f]/;
  *   - `font`：字体种类 / 字号 / 是否随宠物缩放是**看的人**的偏好，不是某个种类的属性——
  *     同一套字体偏好用在所有宠物（含 pet pack）才符合预期
  *
- * 不在名单里的顶层字段基座仍是**内置默认**：`whisperPrompt`（人设）、`memes`（表情包）、
+ * 不在名单里的顶层字段基座仍是**内置默认**：`文本配置`（配置）、`memes`（表情包）、
  * `animations` / `animationWeights`（与素材根绑定）、`workStatusTexts`（文案）——一个种类一份
- * 动画池 / 一份人设 / 一个表情包目录，各写一份才是 pet pack 的意义。
+ * 动画池 / 一份配置 / 一个表情包目录，各写一份才是 pet pack 的意义。
  *
- * 例外：**人设有实例级覆盖**。`pets[].whisperPrompt`（可选）写了就取代所属条目顶层那一份，
- * 没写则回落条目——回落本身由消费端做（./persona 的 petPersona），合并不填生效值（见 petPersonaField 注释）。
- * 其余实例级字段仍是固定白名单（id/name/size/4 个开关/display/position + whisperPrompt）。
+ * 例外：**配置有实例级覆盖**。`pets[].文本配置`（可选）写了就取代所属条目顶层那一份，
+ * 没写则回落条目——回落本身由消费端做（宿主模块 的 petPersona），合并不填生效值（见 petPersonaField 注释）。
+ * 其余实例级字段仍是固定白名单（id/name/size/4 个开关/display/position + 文本配置）。
  */
 const GLOBAL_DEFAULT_KEYS = [
   'physics',
@@ -177,7 +177,7 @@ function readJsonc(path: string): Record<string, unknown> | undefined {
  * 读磁盘上的用户层原对象（JSONC 容忍——与读取路径 readAllConfig 共用同一份解析器）。
  *
  * 写路径必须用它：`PUT /config` 的「透传保留」要把用户手改的高级字段（physics /
- * whisperPrompt / animations / memes / ...）原样带回，而用户层可能是「同步」写入的
+ * 文本配置 / animations / memes / ...）原样带回，而用户层可能是「同步」写入的
  * **带 // 注释的 config.jsonc 原文**。那里若用严格 `JSON.parse`，解析必然抛错、又被
  * catch 静默吞掉，existing 就成了 undefined —— 保存时白名单重建，高级字段全部丢失
  * （这正是「保存把用户精调配置抹掉」那次老 bug 的复发路径）。
@@ -271,7 +271,7 @@ function scanPetFiles(petDir: string): PetFileEntry[] {
  * 按条目 key（= 文件名前缀 = 素材根）定位**文件宠物**的实际文件与磁盘原对象。
  *
  * 用途：写路径（POST /pet-display）改某只文件宠物的 display 时，既要写回**它自己的**配置文件，
- * 也要拿该文件的 existing 去做「透传保留」——否则文件里用户手改的 whisperPrompt / animations /
+ * 也要拿该文件的 existing 去做「透传保留」——否则文件里用户手改的 文本配置 / animations /
  * memes 等非白名单字段会被 saveUserConfig 的白名单重建整份抹掉（与 main 层 readUserConfig
  * 同一套语义，见其注释里的老 bug 说明）。
  *
@@ -650,20 +650,10 @@ function mergePet(
       marginX: petNumber(ownPos.marginX, basePos.marginX, -Infinity, label, 'position.marginX', id),
       marginY: petNumber(ownPos.marginY, basePos.marginY, -Infinity, label, 'position.marginY', id),
     },
-    // 实例级人设（可选）：只放行**非空字符串**；没写 / 空串 / 纯空白 / null → 该键不出现在结果里
-    // （回落由消费端做：./persona 的 petPersona 取不到实例级就取条目顶层）；非字符串 → 告警 + 忽略。
-    //
-    // **这里刻意不填"生效值"**：合并器的契约是"拍平用户写了什么"，而人设的默认值是**所属条目那一份**，
-    // 不是某个常量。一旦在这里把条目人设填进每只实例，/pet-display（拿合并结果 → saveUserConfig 写回）
-    // 就会把"跟随条目"固化成每只实例的显式覆盖——之后用户改条目人设，这些实例不再跟着变。
     ...petPersonaField(p.whisperPrompt, label, id),
   };
 }
 
-/**
- * 实例级 whisperPrompt 的合并：写了非空字符串 → 原样带出；否则返回空对象（该键不出现）。
- * 显式写了非字符串（数字/对象/布尔）才算配置错误 → 告警一次并忽略（回落条目），与 petNumber 同口径。
- */
 function petPersonaField(own: unknown, label: string, id: string): { whisperPrompt?: string } {
   if (typeof own === 'string') {
     // 空串 / 纯空白 = 没写（设置页把输入框清空后提交的就是 ''，这是合法状态，不告警）
@@ -718,9 +708,6 @@ export function flattenPetList(merged: Record<string, Record<string, unknown>>):
   return out;
 }
 
-/** 在完成品聚合里按实例 id 定位宠物及其所属条目（host 内部消费索引）：
- *  条目 key 即素材根（assetRoot）；条目级字段（whisperPrompt/chatMemoryRounds/animations）随条目取
- *  （唯一例外：whisperPrompt 可被实例覆盖——调用方要生效值请走 ./persona 的 petPersona，别直接读 conf）。 */
 export function findPetInstance(
   merged: Record<string, Record<string, unknown>>,
   petId: string,
@@ -737,9 +724,9 @@ export function findPetInstance(
  * 保存用户层（PUT /config）：更新 main-config.jsonc，接受可编辑字段（pets + 全局开关：
  * notificationsEnabled / whisperImageEnabled / chatImageEnabled / confineToScreen / trayEnabled + physics
  * + whisperModel / chatModel + chatMemoryRounds + chatImageLimit）。
- * pets 内除 id/name/size/四个开关/display/position 外，还接可选的 `whisperPrompt`（实例级人设；
+ * pets 内除 id/name/size/四个开关/display/position 外，还接可选的 `文本配置`（实例级配置；
  * 空串 = 删除覆盖，回落条目）。
- * 编辑语义：**非白名单顶层字段（whisperPrompt / eventsRefreshSec / memes 等）从
+ * 编辑语义：**非白名单顶层字段（文本配置 / eventsRefreshSec / memes 等）从
  * `existing`（当前磁盘上的用户文件原对象）原样透传保留**——
  * 用户手动编辑的精调配置不会被设置页保存抹掉（旧实现是纯白名单重建，会整体覆盖丢失）。
  * 白名单字段同理只在请求体**真的传了**时才算白名单：没传就走透传，不会被抹成默认值。
@@ -788,10 +775,6 @@ export function saveUserConfig(
     const marginX = Number(pos.marginX);
     const marginY = Number(pos.marginY);
     if (!Number.isFinite(marginX) || !Number.isFinite(marginY)) return null;
-    // 实例级人设（可选）：非空字符串才落盘（trim 后写）；空串/纯空白 = 不写该键——
-    // 落盘结果是"这只宠物没有自己的覆盖"，读取侧（./persona 的 petPersona）自动回落到所属条目。
-    // 也就是说：清空输入框 + 保存 = 删除覆盖，而不是写一个空人设。
-    // 非字符串（且非 undefined/null）与其他字段同口径：整包 400，不静默丢用户输入。
     const rawPersona = pp.whisperPrompt;
     if (rawPersona !== undefined && rawPersona !== null && typeof rawPersona !== 'string') return null;
     const persona = typeof rawPersona === 'string' ? rawPersona.trim() : '';
@@ -913,10 +896,6 @@ export function saveUserConfig(
   if (ae !== undefined) outConfig.assistantEnabled = ae;
   if (ap !== undefined) outConfig.assistantPermission = ap;
   if (ane !== undefined) outConfig.assistantNetworkEnabled = ane;
-  // 透传保留：请求体未携带的顶层字段，从 existing（磁盘现有用户文件）原样带回——
-  // 设置页只提交 pets(+全局开关+physics+模型+对话历史条数)，手改的 whisperPrompt/memes/... 借此保住。
-  // 白名单字段只在「请求体传了」时才算白名单（已由上方写入）；未传时走这里透传磁盘旧值——
-  // 否则整包调用的调用方漏传一个字段，就会把用户既有设置悄悄抹成默认。
   const bodyOwned = new Set(['pets']);
   if (ne !== undefined) bodyOwned.add('notificationsEnabled');
   if (cse !== undefined) bodyOwned.add('clickSoundEnabled');
@@ -952,7 +931,7 @@ export function saveUserConfig(
  * 同步用户层（POST /config，设置页「同步」）：把内置默认配置**原文**写入用户主配置文件。
  *
  * 为什么是"复制原文"而不是"删除用户层"（旧实现）：删掉之后用户手上没有配置文件，
- * 想手改高级字段（physics / whisperPrompt / animations / memes / ...）就得自己从包内
+ * 想手改高级字段（physics / 文本配置 / animations / memes / ...）就得自己从包内
  * assets/config.jsonc 复制一份——这一步是死的、每次都要做。这里直接把那份文件（含全部
  * 中文注释、全部字段）落到用户配置路径上：既等价于恢复默认（合并结果 = 内置默认），
  * 又让用户拿到一份开箱可编辑的完整配置。

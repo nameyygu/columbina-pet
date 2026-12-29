@@ -278,7 +278,7 @@ async function prefs(){
   control.placeholder='例如，叫我小月，我们是好朋友'
   modal('设置',el('p','','哥伦比娅 · Windows '+status.version),login,shortcutLabel,...(options.shortcutActive?[]:[el('p','warnText','当前快捷键被占用，可换一个或在桌宠右键菜单中选择「分享屏幕」。')]),rel,button('保存称呼',async()=>{state.relation=control.value.trim();await save();close();hint(state.relation?'好，以后就照你说的称呼你。':'好，那就先随意一点。')},'primary'),
     button('AI 接口与模型',modelSettings),button('收起到桌宠',()=>{close();desktop.petMode()}),button('陪伴、天气与提醒',care),button('长期记忆',memory),button('聊天记录与诊断',more),
-    el('p','',status.configured?'和我用 AI 聊天时，你选的接口会收到人设、称呼、相关记忆和近期对话。给我看图时，也会发去这次的图片和问题。分享屏幕时还可以附上我的参考图。':'现在我用本地回复陪你说说话。接上 AI 后，我也能看你发来的图片，留意你提过的喜好。'),
+    el('p','',status.configured?'和我用 AI 聊天时，你选的接口会收到聊天所需的上下文，包括称呼、相关记忆和近期对话。给我看图时，也会发去这次的图片和问题。分享屏幕时还可以附上我的参考图。':'现在我用本地回复陪你说说话。接上 AI 后，我也能看你发来的图片，留意你提过的喜好。'),
     el('p','','我们的聊天和记忆，都加密收在你这个 Windows 账号的应用数据目录里。'),
     button('清除聊天、记忆和陪伴设置',()=>confirmAction('清除本机聊天、记忆和陪伴设置？','此操作无法撤销。',async()=>{
       if(busy)return hint('我还在回你。先点一下「停止」，好吗？')

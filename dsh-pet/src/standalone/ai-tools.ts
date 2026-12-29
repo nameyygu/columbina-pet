@@ -87,7 +87,7 @@ function toOpenAiMessages(
  * 跑一轮带工具的对话（非流式）。
  *
  * @param settings 当前的 AI 连接配置（含 apiKey）
- * @param system   system 提示词（人设 + 时间 + 屏幕上下文都拼在这里）
+ * @param system   system 提示词（配置 + 时间 + 屏幕上下文都拼在这里）
  * @param messages 到目前为止的消息序列
  * @param tools    可用工具定义（空数组 = 不传 tools，退化成普通对话）
  * @param signal   外部取消信号

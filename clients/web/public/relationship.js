@@ -2,17 +2,14 @@ function confirmMode(enabled) {
   return new Promise(resolve => {
     const dialog = document.createElement('dialog')
     const title = document.createElement('h2')
-    title.textContent = enabled ? '关闭亲密回应？' : '开启亲密回应？'
-    const description = document.createElement('p')
-    description.textContent = enabled ? '已保存的亲密消息会隐藏。' :
-      '仅限成年人。仅用于双方自愿、非露骨的文字对话。消息会发给所选 AI，并可出现在本机记录或导出日志中。'
+    title.textContent = enabled ? '恢复默认对话？' : '切换对话方式？'
     const cancel = document.createElement('button')
     cancel.textContent = '取消'
     cancel.onclick = () => dialog.close()
     const accept = document.createElement('button')
     accept.textContent = enabled ? '关闭' : '我已满 18 岁，开启'
     accept.onclick = () => dialog.close('accept')
-    dialog.append(title, description, cancel, accept)
+    dialog.append(title, cancel, accept)
     document.body.append(dialog)
     dialog.onclose = () => {
       dialog.remove()
@@ -23,7 +20,6 @@ function confirmMode(enabled) {
 }
 
 export function bindRelationship(label, state, save, render, hint, isBusy) {
-  // Keep the existing label and input. Only the final two glyphs receive clicks.
   const prefix = label.firstChild
   const target = document.createElement('span')
   target.textContent = '关系'

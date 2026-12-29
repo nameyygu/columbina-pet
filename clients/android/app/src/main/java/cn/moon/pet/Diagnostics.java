@@ -17,7 +17,6 @@ final class Diagnostics {
     final JSONArray attempts=new JSONArray();
     final long started=SystemClock.elapsedRealtime();
     final boolean enabled=flag("diagnostics");
-    // Per-turn control only. Never retain the selected story cards or their identifiers.
     boolean storyUsed;
     static boolean exporting;
     static void init(){
@@ -35,12 +34,12 @@ final class Diagnostics {
     }
     static String redact(String s,String key){
         if(persona!=null&&!persona.trim().isEmpty()){
-            s=s.replace(persona.trim(),"[角色卡已隐藏]");
+            s=s.replace(persona.trim(),"[配置已隐藏]");
             String quoted=JSONObject.quote(persona.trim());
-            s=s.replace(quoted.substring(1,quoted.length()-1),"[角色卡已隐藏]");
+            s=s.replace(quoted.substring(1,quoted.length()-1),"[配置已隐藏]");
         }
         if(!key.isEmpty())s=s.replace(key,"[密钥已隐藏]");
-        return s.replaceAll("(?i)bearer\\s+[\\w.~/+=-]+","Bearer [已隐藏]")
+        return s.replace("[角色卡已隐藏]","[配置已隐藏]").replaceAll("(?i)bearer\\s+[\\w.~/+=-]+","Bearer [已隐藏]")
             .replaceAll("(?i)(?:sk-|AIza)[A-Za-z0-9_-]{12,}","[密钥已隐藏]")
             .replaceAll("(?i)data:image/[^;,]+;base64,[a-z0-9+/=]+","[图片已省略]")
             .replaceAll("(?i)(?:iVBORw0KGgo|/9j/)[A-Za-z0-9+/=]{80,}","[图片已省略]");
@@ -56,7 +55,7 @@ final class Diagnostics {
             JSONObject safe=new JSONObject();
             for(Iterator<String> it=obj.keys();it.hasNext();){
                 String k=it.next();
-                if(k.equals("角色设定"))continue;
+                if(k.equals("角色设定")||k.equals("角色卡"))continue;
                 if(k.matches("(?i)system|instructions|systemInstruction|system_instruction")){
                     safe.put(k,"[系统提示已隐藏]");continue;
                 }
@@ -75,7 +74,7 @@ final class Diagnostics {
         }
         if(value instanceof String s){
             if(s.startsWith("data:image/"))return "[图片已省略]";
-            return redact(oldCard.isEmpty()?s:s.replace(oldCard,"[角色卡已隐藏]"),key);
+            return redact(oldCard.isEmpty()?s:s.replace(oldCard,"[配置已隐藏]"),key);
         }
         return value;
     }
@@ -84,7 +83,6 @@ final class Diagnostics {
         try{
             field("平台",get("provider","自定义"));field("协议",body.format.label);field("模型",body.model);
             field("接口",redact(url.toExternalForm(),key));
-            field("角色卡","已隐藏");
             for(String name:new String[]{"关系称呼","相关记忆"})
                 if(data.has(name))field(name,redact(data.getString(name),key));
             field("自动记忆",flag("learn"));field("附带参考图",body.reference);
@@ -121,9 +119,8 @@ final class Diagnostics {
 
     static String role(String kind){
         return switch(kind){
-            case "intimate_me" -> "我 · 18+";
-            case "intimate_her" -> "哥伦比娅 · 18+";
-            case "me" -> "我";
+            case "intimate_me", "me" -> "我";
+            case "intimate_her" -> "哥伦比娅";
             case "screen" -> "我 · 看屏";
             case "photo" -> "我 · 相册";
             case "error" -> "发送失败";
@@ -148,7 +145,7 @@ final class Diagnostics {
         String key="";
         try{key=crypt(get("token",""),false);}catch(Exception ignored){}
         out.write("哥伦比娅 · 聊天与诊断日志 "+BuildConfig.VERSION_NAME+"    "+OffsetDateTime.now()+"\n");
-        out.write("按消息编号排序。诊断信息可用于对比关系、相关记忆、模型原始返回和最终显示内容。角色卡和系统提示已隐藏。\n");
+        out.write("按消息编号排序。诊断信息可用于对比关系、相关记忆、模型原始返回和最终显示内容。内部配置已隐藏。\n");
         out.write("早期消息、欢迎语、记录关闭或已清理的消息可能没有诊断信息。未单独导出记忆库。图片内容已省略。\n");
         out.write("包含私密聊天、关系称呼和发送给模型的相关记忆，分享前请检查。\n");
         int count=0;

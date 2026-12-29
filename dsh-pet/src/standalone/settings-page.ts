@@ -4,8 +4,8 @@ export const settingsPage = `<!doctype html>
 <title>桌宠 AI 设置</title><link rel="stylesheet" href="/standalone-ai/settings.css">
 <script src="/standalone-ai/settings.js" defer></script></head><body>
 <main><header><span class="fish" aria-hidden="true">🐾</span><p class="local">独立桌宠 / 本机设置</p>
-<h1>桌宠 AI 设置</h1><p class="intro">配置你的大模型 API 接口，写宠物人设，查看对话历史。<br>所有设置仅保存在本机，支持即时测试连接。</p></header>
-<nav class="tabs" role="tablist"><button id="tab-settings" type="button" role="tab" aria-controls="panel-settings" aria-selected="true" class="tab is-active">模型与人设</button><button id="tab-history" type="button" role="tab" aria-controls="panel-history" aria-selected="false" class="tab">对话历史</button><button id="tab-runs" type="button" role="tab" aria-controls="panel-runs" aria-selected="false" class="tab">助手记录</button></nav>
+<h1>桌宠 AI 设置</h1><p class="intro">配置你的大模型 API 接口，查看对话历史。<br>所有设置仅保存在本机，支持即时测试连接。</p></header>
+<nav class="tabs" role="tablist"><button id="tab-settings" type="button" role="tab" aria-controls="panel-settings" aria-selected="true" class="tab is-active">模型设置</button><button id="tab-history" type="button" role="tab" aria-controls="panel-history" aria-selected="false" class="tab">对话历史</button><button id="tab-runs" type="button" role="tab" aria-controls="panel-runs" aria-selected="false" class="tab">助手记录</button></nav>
 <div id="panel-settings" role="tabpanel" aria-labelledby="tab-settings">
 <form id="settings" aria-describedby="privacy">
 <fieldset><legend>模型连接</legend>
@@ -19,16 +19,16 @@ export const settingsPage = `<!doctype html>
 <label class="check enabled"><input id="enabled" type="checkbox">启用 AI 对话</label>
 <div class="test-row"><button id="test-btn" type="button">测试连接</button><span id="test-result" class="test-result" role="status" aria-live="polite"></span></div>
 </fieldset>
-<fieldset><legend>宠物人设卡</legend>
-<p class="hint" id="persona-lead">选一只宠物，写它的人设（性格、说话方式、称呼、底线）。这段会作为 system prompt 的第一段，后面自动接上“你的名字是…”、当前时间与记忆摘要。</p>
+<details><summary>更多设置</summary><fieldset><legend>本机配置</legend>
+<p class="hint" id="persona-lead">保存的文字会发给所选模型。请勿填写密钥或其他敏感信息。</p>
 <div class="pair"><div><label for="persona-pet">宠物</label><select id="persona-pet" aria-describedby="persona-lead"></select></div>
 <div><label for="persona-count">当前字数</label><input id="persona-count" type="text" readonly tabindex="-1" value="0 字"></div></div>
-<label for="persona">人设（留空 = 沿用所属条目的默认人设）</label>
-<textarea id="persona" rows="12" spellcheck="false" placeholder="例：你是蓝毛小女仆，一位嗓音柔软、说话慢半拍的女仆。喜欢用短句，偶尔冒出一点坏心思，但从不真的刻薄。称呼对方为「主人」。" aria-describedby="persona-hint"></textarea>
-<p id="persona-hint" class="hint">留空保存 = 删除这只宠物自己的覆盖，回落到所属条目的默认人设。<strong>不设字数上限</strong>——想写多长都行，代价是每次说话都多花相应 token，这个权衡由你自己把握。</p>
-<div class="test-row"><button id="persona-save" type="button">保存人设</button><span id="persona-result" class="test-result" role="status" aria-live="polite"></span></div>
-<details class="preview"><summary>查看最终生效的 system prompt</summary><pre id="persona-preview" class="pre"></pre></details>
-</fieldset>
+<label for="persona">附加说明</label>
+<textarea id="persona" rows="12" spellcheck="false" placeholder="留空使用默认设置" aria-describedby="persona-hint"></textarea>
+<p id="persona-hint" class="hint">内容越长，每次对话的 token 消耗越多。</p>
+<div class="test-row"><button id="persona-save" type="button">保存设置</button><span id="persona-result" class="test-result" role="status" aria-live="polite"></span></div>
+<details class="preview"><summary>预览发送内容</summary><pre id="persona-preview" class="pre"></pre></details>
+</fieldset></details>
 <fieldset><legend>定时自动碎碎念</legend>
 <label class="check"><input id="automaticWhispers" type="checkbox" aria-describedby="cost">开启自动碎碎念</label>
 <p id="cost" class="notice">开启后，桌宠会按设定间隔定时调用模型并在桌面上说话冒泡（产生 API 费用）。默认关闭；右键菜单中的手动对话与手动碎碎念不受此开关限制。</p>
@@ -46,7 +46,7 @@ export const settingsPage = `<!doctype html>
 <div class="test-row"><button id="screen-save" type="button">保存读屏设置</button><span id="screen-result" class="test-result" role="status" aria-live="polite"></span></div>
 </fieldset>
 <fieldset><legend>AI 助手（让桌宠帮你干活）</legend>
-<p class="hint" id="assistant-lead">打开后，你在对话里让它做的事它就会<b>真的动手</b>——不再是只会聊天的桌宠，而是带桌宠人格的助手。<b>思考与操作过程你看不到</b>，只看到它做完之后用自己人设说的那一两句话。</p>
+<p class="hint" id="assistant-lead">打开后，你在对话里让它做的事它就会<b>真的动手</b>——不再是只会聊天的桌宠，而是带桌宠人格的助手。<b>思考与操作过程你看不到</b>，只看到它做完之后给你的回复。</p>
 <label class="check"><input id="assistantEnabled" type="checkbox" aria-describedby="assistant-lead assistant-cando">启用 AI 助手</label>
 <div class="cando" id="assistant-cando">
 <p class="cando-title">它具体能做什么</p>
@@ -56,7 +56,7 @@ export const settingsPage = `<!doctype html>
 <li><b>查资料</b>：联网搜索（返回标题与链接），或抓取某个网页的正文（最多 6000 字）。</li>
 <li><b>连着做多步</b>：比如「把这几个文件里的待办汇总成一个清单」，它会自己读、自己写，最多 8 步。</li>
 </ul>
-<p class="cando-no">它<b>不能</b>：执行命令行程序、操作其他软件、看你的密码或剪贴板、绕过下面的权限限制。<br>它做事的过程你看不到（只有一个转圈提示），做完才用人设口吻回你一句话——这是刻意的：助手是来干活的，不是来念操作日志的。</p>
+<p class="cando-no">它<b>不能</b>：执行命令行程序、操作其他软件、看你的密码或剪贴板、绕过下面的权限限制。<br>它做事的过程你看不到（只有一个转圈提示），做完才会给你回复——这是刻意的：助手是来干活的，不是来念操作日志的。</p>
 </div>
 <label for="assistantPermission">权限（决定它能改哪里）</label>
 <select id="assistantPermission" aria-describedby="perm-hint">
@@ -165,7 +165,6 @@ export const settingsScript = `
     }
     return response.json();
   }
-  /** 直接打宿主的宠物路由（同源、带本次运行凭据）：人设卡与对话历史都走这里 */
   async function petRequest(path, method = 'GET', body) {
     const response = await fetch(path, {
       method, credentials: 'omit', cache: 'no-store',
@@ -209,13 +208,11 @@ export const settingsScript = `
   tabHistory.addEventListener('click', () => showTab('history'));
   tabRuns.addEventListener('click', () => showTab('runs'));
 
-  // ---------- 人设卡 ----------
   const petSelect = get('persona-pet');
   const personaBox = get('persona');
   const personaCount = get('persona-count');
   const personaResult = get('persona-result');
   const personaSave = get('persona-save');
-  const personaPreview = get('persona-preview');
   let pets = [];
   function personaMessage(text, kind) {
     personaResult.className = 'test-result' + (kind ? ' ' + kind : '');
@@ -231,10 +228,10 @@ export const settingsScript = `
       const data = await petRequest('/dsh-pet-7340/pet-persona?pet=' + encodeURIComponent(petSelect.value));
       if (!data.ok) throw new Error(data.message || data.reason || '读取失败');
       personaBox.value = data.persona || '';
+      get('persona-preview').textContent = data.system || '（空）';
       syncCount();
-      personaPreview.textContent = data.system || '（空）';
       personaSave.disabled = false;
-      personaMessage(data.persona ? '已读取这只宠物自己的人设。' : '这只宠物没有单独的人设，正沿用条目默认。');
+      personaMessage('已读取。');
     } catch (error) { personaMessage(error.message, 'test-error'); personaSave.disabled = false; }
   }
   petSelect.addEventListener('change', () => { void loadPersona(); });
@@ -246,9 +243,9 @@ export const settingsScript = `
       const data = await petRequest('/dsh-pet-7340/pet-persona?pet=' + encodeURIComponent(petSelect.value), 'POST', { persona: personaBox.value });
       if (!data.ok) throw new Error(data.message || data.reason || '保存失败');
       personaBox.value = data.persona || '';
+      get('persona-preview').textContent = data.system || '（空）';
       syncCount();
-      personaPreview.textContent = data.system || '（空）';
-      personaMessage(data.persona ? '已保存。桌宠下次说话就用这份人设。' : '已清空覆盖，回落到条目默认人设。', 'test-success');
+      personaMessage('已保存，下次对话生效。', 'test-success');
     } catch (error) { personaMessage(error.message, 'test-error'); }
     finally { personaSave.disabled = false; }
   });

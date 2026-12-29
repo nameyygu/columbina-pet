@@ -615,8 +615,6 @@ describe('readAllConfig —— 实例级人设 whisperPrompt（实例覆盖 / �
   });
 
   test('没写 → 结果里**没有**该键（回落条目由消费端做，合并器不填生效值）', () => {
-    // 合并器一旦把条目人设填进每只实例，/pet-display（拿合并结果回调 saveUserConfig 写盘）
-    // 就会把"跟随条目"固化成显式覆盖，之后改条目人设这些实例不再跟着变——这条钉住它。
     const pet = petAt(readAllConfig(withBase({})));
     assert.equal('whisperPrompt' in pet, false);
   });
@@ -1013,8 +1011,8 @@ describe('syncUserConfigFromDefault —— 同步（内置默认原文写入用�
  * 判据：GLOBAL_DEFAULT_KEYS 那 9 个（physics / confineToScreen / 两个配图开关 / chatImageLimit /
  * chatMemoryRounds / whisperModel / chatModel / eventsRefreshSec）是**用户级「成本 / 偏好 /
  * 环境 / 节奏」参数**，用户层写了就对**所有条目**生效（含 pet pack）；种类文件自己写了就覆盖
- * 自己那份。其余顶层字段（人设 / 表情包 / 动画池 / 文案）的基座仍是**内置默认**——
- * 一个种类一份人设、一份池、一个表情包目录，各写一份才是 pet pack 的意义。
+ * 自己那份。其余顶层字段（配置 / 表情包 / 动画池 / 文案）的基座仍是**内置默认**——
+ * 一个种类一份配置、一份池、一个表情包目录，各写一份才是 pet pack 的意义。
  */
 describe('文件宠物条目 —— 全局默认（用户层作基座）+ 种类可覆盖', () => {
   /** 内置默认必须含全部顶层键：mergeEntry 只遍历 base 的键，缺键则用户层的值也流不进来 */

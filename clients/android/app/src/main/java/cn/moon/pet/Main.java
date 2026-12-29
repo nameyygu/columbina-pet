@@ -405,7 +405,9 @@ public class Main extends Activity {
         if(id.equals("relationship")){
             LinearLayout heading=line(this,false);
             heading.setGravity(Gravity.CENTER);
-            heading.addView(strong("称呼与",18));
+            TextView prefix=strong("称呼与",18);
+            prefix.setOnLongClickListener(v->{new Persona(this).run();return true;});
+            heading.addView(prefix);
             TextView word=strong("关系",18);
             word.setOnClickListener(new View.OnClickListener(){
                 private int taps;
@@ -433,10 +435,7 @@ public class Main extends Activity {
     void confirmIntimacy(){
         if(busy||Brain.pending!=null){toast("请等待当前回复");return;}
         boolean enabling=!Intimacy.enabled();
-        new AlertDialog.Builder(this).setTitle(enabling?"开启亲密回应？":"关闭亲密回应？")
-            .setMessage(enabling
-                ?"仅限成年人。你和旅行者都是成年人，双方都可以随时停下。仅用于主动、非露骨的文字聊天。文字会发给所选 AI，保存在本机，并可出现在浮窗、诊断及导出日志中。"
-                :"关闭会隐藏这些消息，再开启可继续。")
+        new AlertDialog.Builder(this).setTitle(enabling?"切换对话方式？":"恢复默认对话？")
             .setNegativeButton("取消",null)
             .setPositiveButton(enabling?"我已满 18 岁，开启":"关闭",(dialog,which)->{
                 if(busy||Brain.pending!=null){toast("请等待当前回复");return;}
@@ -447,7 +446,6 @@ public class Main extends Activity {
     void settings(){
         section("settings","设置");note("哥伦比娅   /   "+BuildConfig.VERSION_NAME);
         item("AI 接口与模型                                   ›",this::api);
-        item("人设与角色卡                                      ›",new Persona(this));
         item("称呼与关系                                        ›",this::relationship);
         item("长期记忆                                            ›",this::memory);
         item("桌宠与悬浮窗                                    ›",this::overlay);
@@ -486,9 +484,10 @@ public class Main extends Activity {
     void api(){new AiSettings(this);}
     void relationship(){
         section("relationship","称呼与关系");
-        EditText rel=field("她怎么称呼你、你们是什么关系",Persona.relation(),"例如：叫我小月，我们是好朋友",true);
+        String saved=get("relation","");
+        EditText rel=field("她怎么称呼你、你们是什么关系",saved.equals("自然相处")?"":saved,"例如：叫我小月，我们是好朋友",true);
         rel.setMinLines(3);
-        note("这里只设置你们之间的称呼和关系。留空恢复为旅行者「空」。完整人设请到「人设与角色卡」中编辑。");
+        note("这里只设置你们之间的称呼和关系。留空使用默认设置。");
         primary("保存关系",()->{
             String value=stripWhitespace(rel.getText().toString());
             put("relation",value.isEmpty()?"自然相处":value);

@@ -9,7 +9,7 @@
  *  - provider/model：条目配置的 chatModel 优先（留空 = 不指定），失败回落到
  *    agentDefaultModel.currentSelection()（当前对话的模型，与余额/碎碎念同源）重试一次——
  *    候选链见 model-selection.ts；
- *  - system = 用户配置的 whisperPrompt（人设：碎碎念与对话共用同一人设）；
+ *  - system = 用户配置的 文本配置（配置：碎碎念与对话共用同一配置）；
  *  - reasoningEffort: 'off' —— 仅当模型声明支持 reasoning effort（含 "off"）时传，
  *    关闭深度思考：闲聊对话不需要推理。无 reasoning 元数据的模型（如
  *    reasoningEfforts: false）显式传 off 会被 dsh-llm 判为 UNSUPPORTED_REASONING_EFFORT
@@ -60,7 +60,7 @@ function imageInstruction(pool: MemeEntry[]): string {
 /**
  * 生成一句对话回复。
  * @param ctx 宿主上下文（注入 agentDefaultModel / llm）
- * @param system 人设提示词（whisperPrompt）
+ * @param system 配置提示词（文本配置）
  * @param history 最近记忆（按时间正序；user/assistant 交替）
  * @param userText 用户刚输入的话
  * @param pool 表情包候选池（开启对话配图时传入；空/缺省 = 纯文本，指令与解析都不介入）

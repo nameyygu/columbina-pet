@@ -1,12 +1,3 @@
-/**
- * 人设拼装单元测试：钉住碎碎念/对话共用 system 的三段结构（人设 + 名字声明 + 时间背景）。
- *
- * 为什么单测这个：拼装以前内联在 host/index.ts 的 petSystemPrompt 里（需要起宿主才能跑），
- * 于是「实例级人设回落」「名字永远追加」「时间每次现算」这三条只能靠人工试。抽成纯函数后
- * 在 node:test 里直接钉死；以后改拼装（比如再加一段）也会在这里先红。
- *
- * 跑法：node --experimental-strip-types --test src/host/persona.test.ts
- */
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 

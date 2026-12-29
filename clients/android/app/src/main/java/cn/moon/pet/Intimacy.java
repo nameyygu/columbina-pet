@@ -1,6 +1,6 @@
 package cn.moon.pet;
 
-/** Scoped to user-initiated text. Separate kinds keep the normal history intact. */
+
 final class Intimacy {
     static final String KEY="plus_intimate_v1";
     static boolean enabled(){return Moon.flag(KEY);}

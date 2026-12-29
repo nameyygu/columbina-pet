@@ -7,10 +7,10 @@
  * - provider/model：条目配置的 whisperModel 优先（留空 = 不指定），失败回落到
  *   agentDefaultModel.currentSelection()（当前对话的模型，与余额同源）重试一次——
  *   候选链见 model-selection.ts；
- * - system = 用户配置的 whisperPrompt（人设），user = 一个极简的"说句话"请求；
+ * - system = 用户配置的 文本配置（配置），user = 一个极简的"说句话"请求；
  * - 配图（可选）：开启 whisperImageEnabled 时，由调用方从表情包池随机抽一张传入，
  *   把该图描述注入 user 指令，让这句话配合画面说——随机而非让模型选：
- *   碎碎念本身没有上下文可选（人设固定、无用户输入），交模型"选"只能盲选且多了幻觉风险；
+ *   碎碎念本身没有上下文可选（配置固定、无用户输入），交模型"选"只能盲选且多了幻觉风险；
  * - reasoningEffort: 'off' —— 仅当模型声明支持 reasoning effort（含 "off"）时传，
  *   关闭深度思考：碎碎念只求随口一句，不开推理（省时省 token）。无 reasoning 元数据的
  *   模型（如 reasoningEfforts: false）显式传 off 会被 dsh-llm 判为 UNSUPPORTED_REASONING_EFFORT
@@ -57,7 +57,7 @@ function userTextWithMeme(meme: { name: string; desc: string }): string {
 /**
  * 用指定（或当前对话的）provider/model 生成一句碎碎念。
  * @param ctx 宿主上下文（注入 agentDefaultModel / llm）
- * @param system 人设提示词（whisperPrompt）
+ * @param system 配置提示词（文本配置）
  * @param meme 配图（开启配图时传入；缺省 = 纯文本碎碎念）。生成成功时原样带回，
  *             客户端据此展示图片（host 不判断模型是否真的贴合）
  * @param preferred 条目配置单独指定的模型（whisperModel）；缺省 / 留空 = 只用当前对话的模型

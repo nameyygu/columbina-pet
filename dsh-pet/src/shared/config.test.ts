@@ -88,7 +88,6 @@ describe('flattenConfigPets —— 成品 → 渲染列表的唯一填充点', (
       },
     };
     const [a, b] = flattenConfigPets(merged as Record<string, Record<string, unknown>>);
-    // 条目级字段是"实例写了也以 conf 为准"，人设是反例：实例那份必须留下来（它是覆盖）
     assert.equal(a.whisperPrompt, '实例人设');
     assert.equal('whisperPrompt' in b, false, '没写就是没写——回落由 host 的 petPersona 做，这里不填生效值');
   });

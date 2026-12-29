@@ -827,7 +827,7 @@ export function apply(ctx: any): void {
    * 没给 / 空串 → `pet-required`；给了但配置里没有 → `unknown-pet`。
    *
    * 收紧前这四条是 `get('pet') || resolveActivePetId() || 'main'`：缺省会落到"当前桌宠"
-   * = **有效宠物列表第一只**（`/whisper`、`/chat` 更彻底——`?? ''` 直接空串：人设按 main 条目取、
+   * = **有效宠物列表第一只**（`/whisper`、`/chat` 更彻底——`?? ''` 直接空串：配置按 main 条目取、
    * 生成结果写进没人消费的 `pets[""].say`，还回 ok:true——钱花了、话丢了、调用方以为成功）。
    * 落点随用户 /pet 操作而变、失败也不报，第三方无从预期，故整条缺省链已删除：
    * pet 与 `/pet-display` 的 `id` 一样是必填项。
@@ -1047,9 +1047,9 @@ export function apply(ctx: any): void {
 
   // ---- 配置消费：唯一入口 readAllConfig（./config）——返回值绝对正确，这里只读字段，零校验 ----
 
-  /** 某宠物的最终人设 system：**实例级** `pets[].whisperPrompt` 优先，没写回落到所属条目
-   *  （写在该条目 `pets` 里的实例 → 那个条目；主配置的实例 → `main`）的 whisperPrompt（合并器已填默认）。
-   *  拼装本身在 ./persona（纯函数、有单测）：人设正文 + 一句名字声明（name，缺失已按 id）+ 一行时间背景
+  /** 某宠物的最终配置 system：**实例级** `pets[].文本配置` 优先，没写回落到所属条目
+   *  （写在该条目 `pets` 里的实例 → 那个条目；主配置的实例 → `main`）的 文本配置（合并器已填默认）。
+   *  拼装本身在 宿主模块（纯函数、有单测）：配置正文 + 一句名字声明（name，缺失已按 id）+ 一行时间背景
    *  （日期/星期/时刻/时段/工作日或周末/节日）——碎碎念与对话共用同一份拼装。
    *  时间每次现算（这里传 new Date()），所以拿到的永远是**当前**时刻，不需要额外的刷新机制。
    *
@@ -1071,7 +1071,7 @@ export function apply(ctx: any): void {
   };
 
   /** 生成/返回某宠物的一句碎碎念（周期 GET 与菜单手动触发共用的同一逻辑）：
-   *  每只宠物独立生成（人设 = 它自己的 whisperPrompt，没写回落到所属条目）。生成成功就写进 S 的 pets.<id>.say——
+   *  每只宠物独立生成（配置 = 它自己的 文本配置，没写回落到所属条目）。生成成功就写进 S 的 pets.<id>.say——
    *  碎碎念 / 命令气泡 / 对话回复在前端本来就是**同一条展示链路**（同一个 triggerWhisper、
    *  同一个气泡槽、同一批 events.whisper 动画），所以合并成同一个叶子；"周期内不重复"由
    *  调度侧的 lastWhisperAt 保证，不再需要一份 whisperCache（多端共享也由 S 天然保证）。
@@ -1224,9 +1224,6 @@ export function apply(ctx: any): void {
       // 记忆**先读**：system 要拼「长期记忆」段（摘要常驻提示词），所以读盘必须排在拼装之前。
       const mem = await readMemory();
       const entry = memoryEntryOf(mem, found.entry, petId);
-      // 人设：实例级 whisperPrompt 优先，没写回落所属条目（与碎碎念同一拼装）。
-      // 末尾追加长期记忆段——`memorySection` 在摘要为空时返回空串，拼出来的 system 与改造前**逐字一致**，
-      // 所以没压缩过的宠物行为不变。
       const system = petSystemPrompt(found) + memorySection(entry.summary ?? '');
       // 配图：开关关闭 → 空池（指令与解析都不介入，与旧行为逐字一致）；目录链按所属条目取。
       // 张数上限（chatImageLimit，0 = 不限制）：整张清单每条消息都要附，截断后费用上限可控。
@@ -1241,9 +1238,6 @@ export function apply(ctx: any): void {
       const list = sliceMemoryRounds(live, rounds);
       const acfg = assistantConfigOf(found.conf);
 
-      // ---- 助手模式（2026-10-26）：assistantEnabled 打开时，对话改走「多步工具循环」 ----
-      // 与普通对话的关系：**同一个人设、同一份记忆**，区别只在于模型可以真的动手，
-      // 且思考过程不弹给用户（只进日志），用户看到的还是最后那句带人设的回复。
       if (acfg.assistantOn) {
         const petWorkspace = await ensurePetWorkspace(petId);
         if (petWorkspace === '') {
@@ -1844,11 +1838,6 @@ export function apply(ctx: any): void {
           return { kind: 'json', status: 400, obj: { error: 'invalid JSON body' } };
         }
         try {
-          // 透传保留：读当前磁盘上的用户文件原对象，把非白名单顶层字段（physics/whisperPrompt/
-          // chatMemoryRounds/...）带回给 saveUserConfig——设置页保存不再抹掉用户手改的精调配置。
-          // **必须走 JSONC 容忍解析器**（readUserConfig）：用户层可能是「同步」写入的带 // 注释
-          // 的 config.jsonc 原文，用严格 JSON.parse 会在这里抛错并被吞掉 → existing 变 undefined
-          // → 白名单重建 → 用户的高级字段全丢（老 bug 的复发路径，已由守卫测试钉住）。
           const existing = readUserConfig(configPaths);
           const clean = saveUserConfig(parsed, existing);
           if (!clean) {
@@ -1899,14 +1888,6 @@ export function apply(ctx: any): void {
       return { kind: 'json', status: 405, obj: { error: 'method not allowed' } };
     }
 
-    // 单只宠物的显示位置（桌面端右键「关闭桌面显示」→ POST /pet-display）。
-    // 高频操作，故只收 id + display 两个参数，不要求调用方回传整段 pets（那是 PUT /config 的形态：
-    // 客户端做读-改-写既容易误伤同层其它宠物，也拿不准该写哪一层）。
-    // 层归属由服务端反查：id 在合并后被 mergePet 保证**全局唯一**（重复实例会被跳过、不进聚合），
-    // 所以 findPetInstance 的结果没有歧义；反过来让客户端传 entry 只会多出"参数与真实归属不符"的
-    // 新失败面（还平白把 entry 暴露成拼文件路径的输入）。
-    // 写入语义与 PUT /config 完全一致：saveUserConfig 白名单重建 + existing 透传——用户手改的
-    // whisperPrompt / memes 等非白名单字段不许被抹掉（见 ./config 里那段老 bug 的注释）。
     if (rest === 'pet-display') {
       if (method !== 'POST') return { kind: 'json', status: 405, obj: { error: 'method not allowed' } };
       // 失败一律 **HTTP 200 + `{ok:false, reason, message}`**（与其他动作端点同一口径）：
@@ -1996,8 +1977,6 @@ export function apply(ctx: any): void {
     // 注意：发起者就是**即将被重启的那个 helper**，本响应不保证送达，因此不 await 重启、立刻回 200。
     if (rest === 'reload') {
       if (method !== 'POST') return { kind: 'json', status: 405, obj: { error: 'method not allowed' } };
-      // force：重载 = 用户主动要求「照配置重来一遍」，哪怕对账签名没变也要重建窗口
-      // （例如配置里改的是位置/人设这类窗口以外的东西，用户仍期望看到刷新）
       void syncDesktop(true);
       return { kind: 'json', status: 200, obj: { reloading: true } };
     }
@@ -2362,8 +2341,6 @@ export function apply(ctx: any): void {
     if (rest === 'whisper') {
       if (method !== 'POST') return { kind: 'json', status: 405, obj: { error: 'method not allowed' } };
       try {
-        // pet **必填**且必须真实存在：收紧前这里是 `?? ''`——空串会让人设/配图按 main 条目取、
-        // 生成结果写进没人消费的 `pets[""].say`，还回 ok:true（钱花了、话丢了、调用方以为成功）。
         const who = requirePet(url.searchParams, () => readAllConfig(configPaths), { surface: true });
         if (!who.ok) return who.res;
         const r = await publishWhisper(who.petId);
@@ -2829,12 +2806,6 @@ export function apply(ctx: any): void {
       }
     }
 
-    // 实例级人设卡：GET/POST /dsh-pet-7340/pet-persona?pet=<id>
-    //   独立模式的设置页没有 DSH 插件那套「配置面板」，人设（pets[].whisperPrompt）在那里
-    //   完全无从写入，用户只能手改 JSON 文件——这就是「网页配置页面没有写人设卡的地方」。
-    //   本端点只做一件很窄的事：读/写**某一只**宠物的实例级 whisperPrompt，
-    //   写入语义与 PUT /config 完全一致（saveUserConfig 白名单重建 + existing 透传），
-    //   空串 = 删除覆盖（回落到所属条目的人设），与设置页"清空即删"的语义一致。
     if (rest === 'pet-persona') {
       if (method !== 'GET' && method !== 'POST') {
         return { kind: 'json', status: 405, obj: { error: 'method not allowed' } };
@@ -2854,7 +2825,6 @@ export function apply(ctx: any): void {
               pet: { id: petId, name: String(who.pet.name ?? ''), display: String(who.pet.display ?? '') },
               // 实例级覆盖（可能为空 = 没有覆盖）
               persona: typeof own === 'string' ? own : '',
-              // 所属条目级人设：让设置页能显示"留空时实际生效的是哪一段"
               entryPersona: typeof who.conf.whisperPrompt === 'string' ? who.conf.whisperPrompt : '',
               // 最终生效的 system（含名字行与时间背景），供设置页预览
               system: petSystemPrompt({ conf: who.conf, pet: who.pet }),
@@ -2872,16 +2842,6 @@ export function apply(ctx: any): void {
           };
         }
         const next = typeof raw === 'string' ? raw.trim() : '';
-        // 人设**不设长度上限**（2026-10-27 用户明确要求）。
-        //
-        // 理由：人设是用户自己的创作，写多长、每次多花多少 token 是他们自己的取舍，
-        // 产品不该替他们定上限。这里原先硬拒 >4000 字，导致用户贴一份完整角色卡
-        // （实测 哥伦比娅.txt 2323 字 / 纳西妲.txt 1935 字，但更长的设定集轻松破万）
-        // 会被静默拒绝。
-        //
-        // 唯一保留的边界是**结构性**的：必须是字符串、非空才写、空串表示删除覆盖。
-        // 真正的兜底交给下游——模型上下文超限时由 provider 报错，那才是准确的位置。 
-        // 与 /pet-display 同一条写盘路径：找到目标层 → 整段替换该层 pets（只改目标那只）
         let layerPath: string;
         let layerDir: string;
         let existing: Record<string, unknown> | undefined;
@@ -2920,7 +2880,6 @@ export function apply(ctx: any): void {
         }
         await mkdir(layerDir, { recursive: true });
         await writeFile(layerPath, JSON.stringify(clean, null, 2), 'utf8');
-        // 人设不进窗口几何，无需对账；但要让浏览器端知道"配置版本变了"
         state.writeSection('config', {});
         const after = readAllConfig(configPaths);
         const hit = findPetInstance(after, petId);
@@ -3045,11 +3004,6 @@ export function apply(ctx: any): void {
       if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
         return { kind: 'json', status: 200, obj: { ok: false, reason: 'bad-request', message: '请求体必须是对象' } };
       }
-      // 逐字段校验（与读取侧同一套 topFieldValid 语义），非法值直接拒，不做部分写入
-      //
-      // ⚠️ pets 必须取**用户层原文**，不能取合并结果 `cfgNow.main.pets`：
-      // 合并器会把默认值填满每只宠物，把那份写回用户层等于把默认值固化成用户的显式设置，
-      // 以后改内置默认就再也影响不到这个用户了（与 /pet-persona「整段替换该层 pets」同一口径）。
       const existing = readUserConfig(configPaths);
       const existingPets = Array.isArray(existing?.pets)
         ? (existing.pets as unknown[])
@@ -3205,9 +3159,6 @@ export function apply(ctx: any): void {
           }
           roundsOverride = n;
         }
-        // pet **必填**且必须真实存在：收紧前这里是 `?? ''`——人设/配图按 main 条目取，记忆会以那个
-        // （不存在的）id 新建一个分桶，回复写进没人消费的 `pets[""].say`，还回 ok:true。
-        // 惰性 + 记忆化：pet 空串时完全不读配置；GET 分支复用同一次读取。
         let cfgCache: Record<string, Record<string, unknown>> | undefined;
         const cfg = (): Record<string, Record<string, unknown>> => (cfgCache ??= readAllConfig(configPaths));
         // surface 只对 POST 校验：GET 是读记忆，跟宠物显示在哪一端无关
@@ -3781,10 +3732,6 @@ export function apply(ctx: any): void {
     'dsh-pet: /pet command',
   );
 
-  // /chat 斜杠命令：与当前桌宠对话。无参数 = 碎碎念一句（手动语义：不受 whisperEnabled 门控，
-  // 那个字段只关自动周期）；有参数 = 正常对话（走 chatWithPet 同一条路径：记忆 + 人设 + 写盘）。
-  // 两个分支都是 **fire-and-forget**：回执不等模型（生成要几秒），文本一律写进 S 的
-  // pets.<id>.say，前端 1s 轮询 /state 后弹气泡——与 /balance 命令同一套语义（回执不带数据）。
   ctx.effect(
     () =>
       ctx.commands.register({

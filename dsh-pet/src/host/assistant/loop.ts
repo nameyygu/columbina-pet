@@ -1,5 +1,5 @@
 /**
- * 助手循环（host 半侧）：把「用户说一句话」变成「模型可以连做几步动作，然后用桌宠人设回复」。
+ * 助手循环（host 半侧）：把「用户说一句话」变成「模型可以连做几步动作，然后用桌宠配置回复」。
  *
  * ## 与普通对话的关系
  * 普通对话 = 一次请求、一句回复。助手模式 = **多步循环**：
@@ -16,7 +16,7 @@
  * ## 两个刻意的设计
  * 1. **思考过程不可见**：模型返回的 `text` 若与 `tool_calls` 同轮出现，那是「边想边做」的过程话术，
  *    只进日志、不弹给用户。用户看到的只有**最后一轮纯文本**。
- * 2. **回复带人设**：system 里本来就有人设 + 名字 + 时间 + 屏幕上下文，所以最后那句自然带人设。
+ * 2. **回复带配置**：system 里本来就有配置 + 名字 + 时间 + 屏幕上下文，所以最后那句自然带配置。
  *    执行过程的中间文本不带——那是工具日志，不是角色台词。
  *
  * ## 失败与降级
@@ -47,7 +47,7 @@ export interface AssistantStep {
 export type AssistantOutcome =
   | {
       ok: true;
-      /** 最终给用户的话（带人设） */
+
       text: string;
       /** 这一轮做过的动作（按顺序） */
       steps: AssistantStep[];
@@ -82,7 +82,7 @@ export interface AssistantLlm {
 /** 一次助手任务的入参 */
 export interface AssistantRequest {
   llm: AssistantLlm | undefined;
-  /** 完整 system（人设 + 名字 + 时间 + 屏幕上下文） */
+
   system: string;
   /** 历史（user/assistant 交替的纯文本） */
   history: Array<{ role: 'user' | 'assistant'; content: string }>;
