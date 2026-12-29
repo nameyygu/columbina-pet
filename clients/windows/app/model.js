@@ -105,7 +105,8 @@ async function reply(cfg, data, signal) {
       user += '\n第一张图是你的外观参考，第二张才是对方分享的屏幕。'
     }
   }
-  const raw = await request(cfg,system,user,images,signal)
+  const transport = data.intimate && cfg.session ? {...cfg,session:cfg.session+'-intimate'} : cfg
+  const raw = await request(transport,system,user,images,signal)
   return unpack(raw,data,storyUsed)
 }
 module.exports = {defaults,settings,reply,request,sessionId}

@@ -281,3 +281,19 @@ test('三端长期记忆文件可往返，重复导入保留置顶',async()=>{
   assert.throws(()=>decodeMemory(fixture.replace('"version": 1','"version": 2')))
   assert.throws(()=>decodeMemory(fixture.replace('"pin": false','"pin": "false"')))
 })
+test('亲密模式仅用于手动文字，独立上下文不会写入记忆', async t=>{
+  const {prompt,unpack}=require('./conversation')
+  const data={...defaults,text:'测试消息',intimate:true,learn:false,history:[['me','先前的文字']]}
+  const {system,user,storyUsed}=prompt(data)
+  assert.match(system,/非露骨/)
+  assert.match(user,/先前的文字/)
+  assert.equal(storyUsed,false)
+  assert.equal(unpack('收到\n[记忆:测试事实]',data).memory,'')
+  const site=await listen(t,create({},runtime(t)))
+  const visitor=await client(site)
+  assert.equal((await visitor.post(data)).status,200)
+  for(const changes of [{learn:true},{facts:['测试事实']},{images:[png]},{text:'',auto:true}]){
+    const separate=await client(site)
+    assert.equal((await separate.post({...data,...changes})).status,403)
+  }
+})

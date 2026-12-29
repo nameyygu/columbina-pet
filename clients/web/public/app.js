@@ -1,3 +1,4 @@
+import {bindRelationship} from './relationship.js'
 import {pickMemory, downloadMemory, mergeMemory} from './memory.js'
 import {openVault} from './vault.js'
 const $=q=>document.querySelector(q)
@@ -158,19 +159,20 @@ function draw(m){
 }
 function render(){
   log.replaceChildren()
-  if(state.history.length>limit)log.append(button('查看更早消息',()=>{
+  const visible=state.history.filter(m=>!m.intimate||state.intimate)
+  if(visible.length>limit)log.append(button('查看更早消息',()=>{
     const before=log.scrollHeight
     limit+=40
     render()
     log.scrollTop=log.scrollHeight-before
   },''))
   let then=0
-  for(const m of state.history.slice(-limit)){
+  for(const m of visible.slice(-limit)){
     if(m.ts-then>900000)log.append(el('time','',time(m.ts)))
     draw(m)
     then=m.ts
   }
-  if(!state.history.length)log.append(el('time','','从一句问候开始吧'))
+  if(!visible.length)log.append(el('time','','从一句问候开始吧'))
   log.scrollTop=log.scrollHeight
 }
 function messageMenu(m){
@@ -245,6 +247,7 @@ function more(){
 }
 function prefs(){
   const [rel,control]=field('称呼与关系',state.relation)
+  bindRelationship(rel,state,save,render,hint,()=>busy)
   control.placeholder='例如，叫我小月，我们是好朋友'
   modal('设置',el('p','','哥伦比娅 · 网页版 '+status.version),rel,button('保存称呼',()=>{state.relation=control.value.trim();save();close();hint('称呼已保存')},'primary'),
     button('陪伴、天气与提醒',care),button('长期记忆',memory),button('聊天记录与诊断',more),
@@ -500,9 +503,10 @@ async function send(auto=false,face=-1){
   const picture=plain&&photos.length>0
   if(!auto&&!text&&!picture)return
   if(picture&&!status.configured)return hint('接入 AI 后才能看图，图片草稿已保留')
-  const history=state.history.filter(m=>!m.skip&&m.kind!=='error').slice(-17).map(m=>[m.kind,m.text.slice(0,1500)])
+  const intimate=state.intimate===true&&plain&&!picture
+  const history=state.history.filter(m=>!!m.intimate===intimate&&!m.skip&&m.kind!=='error').slice(intimate?-18:-17).map(m=>[m.kind,m.text.slice(0,1500)])
   const prior=history.slice().reverse().find(m=>m[0]==='me')?.[1]||''
-  const facts=picture?[]:recall(auto?'':text+(text.length<12?' '+prior.slice(0,80):''))
+  const facts=picture||intimate?[]:recall(auto?'':text+(text.length<12?' '+prior.slice(0,80):''))
   const start=Date.now()
   const relation=state.relation||'自然相处'
   lastTransfer=picture?'读取图片':'准备消息'
@@ -514,7 +518,7 @@ async function send(auto=false,face=-1){
   let timer,timedOut=false,problem='图片处理失败，请换一张图片。',detail,view
   refresh()
   const label=batch.length===1?'[图片] ':'['+batch.length+' 张图片] '
-  const outgoing=auto?null:message(picture?(label+text).trim():text,'me',{face,skip:picture})
+  const outgoing=auto?null:message(picture?(label+text).trim():text,'me',{face,skip:picture,intimate})
   if(outgoing)state.history.push(outgoing)
   state.waiting=auto
   state.last=start
@@ -526,7 +530,7 @@ async function send(auto=false,face=-1){
     timer=setTimeout(()=>{timedOut=true;controller.abort()},30000)
     const images=picture?await encodeImages(batch,signal,view):[]
     lastTransfer='保存本地消息'
-    const body={text,images,learn:state.learn,relation,auto,weather,history:picture?[]:history,facts}
+    const body={text,images,intimate,learn:!intimate&&state.learn,relation,auto,weather,history:picture?[]:history,facts}
     problem='消息未能保存。'
     await abortable(save(),signal)
     clearTimeout(timer)
@@ -550,11 +554,11 @@ async function send(auto=false,face=-1){
     const done=event.done
     if(!done)throw Error()
     lastTransfer='回复完成 · '+((Date.now()-start)/1000).toFixed(1)+' 秒'
-    if(state.learn&&done.memory&&!state.memory.some(m=>m.text===done.memory)){
+    if(!intimate&&state.learn&&done.memory&&!state.memory.some(m=>m.text===done.memory)){
       state.memory.push({text:done.memory,pin:false});hint('已记住')
     }
     const debug=state.debug?{称呼:relation,相关记忆:facts,历史条数:body.history.length,图片数:images.length,耗时毫秒:Date.now()-start}:undefined
-    state.history.push(message(done.reply,'her',{face:faces.indexOf(done.face),skip:picture,debug}))
+    state.history.push(message(done.reply,'her',{face:faces.indexOf(done.face),skip:picture,debug,intimate}))
     if(picture){
       batch.forEach(({url})=>URL.revokeObjectURL(url))
       photos=[]
@@ -565,7 +569,7 @@ async function send(auto=false,face=-1){
     if(error instanceof RangeError&&picture)problem='原图合计超过 23 MiB，请分批发送。'
     if(picture)state.history=state.history.filter(m=>m!==outgoing)
     const reason=timedOut?'等待超时':signal.aborted?'已停止回复':problem
-    state.history.push(message(reason+(picture?' 图片已保留，可重新发送。':''),'error',{detail}))
+    state.history.push(message(reason+(picture?' 图片已保留，可重新发送。':''),'error',{detail,intimate}))
     if(plain&&!input.value){input.value=text;resize()}
     return
   }finally{
