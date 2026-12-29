@@ -121,6 +121,8 @@ final class Diagnostics {
 
     static String role(String kind){
         return switch(kind){
+            case "intimate_me" -> "我 · 18+";
+            case "intimate_her" -> "哥伦比娅 · 18+";
             case "me" -> "我";
             case "screen" -> "我 · 看屏";
             case "photo" -> "我 · 相册";

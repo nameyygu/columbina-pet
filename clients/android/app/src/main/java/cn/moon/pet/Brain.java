@@ -230,10 +230,10 @@ class Brain {
         Moon.finishReply();busy=true;
         if(!auto){
             put("last",""+System.currentTimeMillis());put("waiting","0");
-            if(!picture)add("me",text,-1);
+            if(!picture)add(Intimacy.kind("me",Intimacy.enabled()),text,-1);
             else if(photo)add("photo",stripWhitespace((images.length==1?"[图片] ":"["+images.length+" 张图片] ")+text),-1);
             else add("screen",stripWhitespace("[屏幕截图] "+Capture.userNote(text)),-1);
-            if(flag("learn")&&!picture&&text.matches("^(请|帮我)?记住[：:，, ]*.+"))remember(text.replaceFirst("^(请|帮我)?记住[：:，, ]*",""));
+            if(!Intimacy.enabled()&&flag("learn")&&!picture&&text.matches("^(请|帮我)?记住[：:，, ]*.+"))remember(text.replaceFirst("^(请|帮我)?记住[：:，, ]*",""));
         }
         if(ready()&&!auto&&!picture){
             busy=false;
@@ -258,6 +258,7 @@ class Brain {
         pool.execute(()->{
             String key="";
             try{
+                String lastIntimate=Intimacy.active(picture,auto)?Voice.previous(Intimacy.kind("her",true),0):null;
                 Body payload=buildRequest(text,images,auto,photo,trace);
                 URL url=payload.format.endpoint(address,payload.model,flag("exact"));
                 key=crypt(token,false);
@@ -274,6 +275,7 @@ class Brain {
                 String[] raw=!picture?parse(content):new String[]{content,"",""};
                 String question=!picture||photo?text:Capture.userNote(text);
                 raw[0]=Voice.natural(raw[0],question);
+                if(lastIntimate!=null)raw[0]=Voice.variedReply(raw[0],question,lastIntimate);
                 String[] result=ChatTone.render(raw,question,picture);
                 Plus.finish(result);
                 if(trace.storyUsed)result[1]="";
@@ -282,7 +284,7 @@ class Brain {
                 trace.field("应用调整过正文",!result[0].equals(content));
                 ui.post(()->{
                     busy=false;
-                    if(!auto&&!picture&&flag("learn")&&!Voice.explicit(text))remember(result[1]);
+                    if(!Intimacy.enabled()&&!auto&&!picture&&flag("learn")&&!Voice.explicit(text))remember(result[1]);
                     if(!picture)say(result[0],face(result[2]),auto,trace);
                     else{
                         long id=add(photo?"photoReply":"screenReply",result[0],-1);

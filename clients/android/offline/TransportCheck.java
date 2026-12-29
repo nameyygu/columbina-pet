@@ -52,7 +52,7 @@ public class TransportCheck {
     }
 }
 class Moon {
-    static boolean flag(String s){return !"plus_native".equals(s);}
+    static boolean flag(String s){return !Intimacy.KEY.equals(s)&&!"plus_native".equals(s);}
     static String get(String s,String fallback){return "fixture";}
     static String crypt(String s,boolean b){return "local-fixture";}
 }

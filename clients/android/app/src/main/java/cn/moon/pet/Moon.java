@@ -150,7 +150,7 @@ public class Moon extends Application {
     }
     static void say(String s,int face,boolean proactive,Diagnostics trace){
         finishReply();
-        long entry=add("her",s,face);
+        long entry=add(Intimacy.kind("her",Intimacy.active(false,proactive)),s,face);
         trace.finish(entry);
         String[] lines=Voice.parts(s);
         if(lines.length==2){

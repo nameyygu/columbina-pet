@@ -31,3 +31,7 @@ Android only. The editor sends the active card to the configured provider. Optio
 For offline tests run PowerShell 7 with a JDK on PATH:
     ./offline/check.ps1 -AndroidJar <path-to-android.jar> -JsonJar <path-to-org.json-runtime-jar>
 The isolated test doubles are outside app/src. Use the regular Gradle build for the application.
+
+### Optional 18+ replies
+
+Disabled by default. Confirmation enables a separate 18-message context for manual text, without search or automatic learning. Images and proactive messages use the ordinary path. Turning this off hides rather than erases local entries. Diagnostics, overlays and manual exports are not privacy boundaries.

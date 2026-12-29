@@ -23,7 +23,7 @@ final class QuickChat extends LinearLayout {
         setBackground(box(CARD,18));
         setPadding(d(10),d(5),d(10),d(12));
         LinearLayout head=line(service,false);
-        TextView title=label(service,"  哥伦比娅",15,FG);
+        TextView title=label(service,Intimacy.enabled()?"  哥伦比娅 · 18+":"  哥伦比娅",15,FG);
         title.setSingleLine();
         flex(head,title);
         head.addView(button(service,"完整聊天",0,()->owner.launch(false)));
@@ -48,7 +48,7 @@ final class QuickChat extends LinearLayout {
         field.setOnEditorActionListener((v,i,e)->{submit();return true;});
         long failureId=-1;
         if(text==null){
-            try(Cursor c=db.rawQuery("select body,id,kind from entries where kind in ('her','screenReply','photoReply','error') order by id desc limit 1",null)){
+            try(Cursor c=db.rawQuery("select body,id,kind from entries where kind in ('her','screenReply','photoReply','error'"+(Intimacy.enabled()?",'intimate_her'":"")+") order by id desc limit 1",null)){
                 if(c.moveToFirst()){text=ChatTone.display(c.getString(2),c.getString(0));if(c.getString(2).equals("error"))failureId=c.getLong(1);}
             }
         }

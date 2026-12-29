@@ -69,7 +69,7 @@ enum ApiFormat {
         }
         if(c.getURL().getHost().equalsIgnoreCase("opencode.ai")||(probeSession!=null?probeSession:flag("opencode"))){
             String session;
-            if(probeSession!=null)session=newSession();
+            if(probeSession!=null||Intimacy.enabled())session=newSession();
             else{
                 session=get("session","");
                 if(session.isEmpty()){session=newSession();put("session",session);}

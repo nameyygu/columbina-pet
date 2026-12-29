@@ -99,6 +99,8 @@ public final class Plus {
     }
     public static String prepare(JSONArray history,String text,String context,boolean image,boolean proactive) throws Exception {
         WEB.remove(); NativeSearch.clear();
+        if(Intimacy.active(image,proactive))
+            return context+ChatTone.instructions(text,false,false)+Intimacy.PROMPT;
         boolean enabled=Moon.flag("plus_images");
         if(enabled)ChatTone.cleanHistory(history);
         String s=prompt(context,image,enabled)+ChatTone.instructions(text,image,enabled);
