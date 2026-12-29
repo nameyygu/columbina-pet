@@ -27,7 +27,7 @@ public class Moon extends Application {
     static Main main;
     static PetService pet;
     static volatile boolean busy;
-    static String persona;
+    static volatile String persona;
     static String identityProfile="";
     static JSONArray faces;
     static final Random rand=new Random();
@@ -61,13 +61,14 @@ public class Moon extends Application {
         if(!prefs.contains("screen_minutes"))put("screen_minutes","30");
         try{
             Profile.load();
-            persona=StoryMemory.characterCard();
+            persona=Persona.load(this);
             faces=new JSONArray(read(getAssets().open("faces.json")));
             identityProfile=Profile.data.optString("identity");
         }catch(Exception e){throw new RuntimeException(e);}
         db=openOrCreateDatabase("moon.db",MODE_PRIVATE,null);
         db.execSQL("create table if not exists entries(id integer primary key autoincrement,kind text,body text,stamp integer,pin integer,face integer)");
         try(Cursor result=db.rawQuery("PRAGMA secure_delete=ON",null)){result.moveToFirst();}
+        ChatTone.init();
         Diagnostics.init();
         if(!flag("welcome")){
             put("welcome","1");put("last",""+System.currentTimeMillis());

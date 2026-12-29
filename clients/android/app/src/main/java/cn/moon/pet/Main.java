@@ -370,7 +370,7 @@ public class Main extends Activity {
             if(c.getCount()>limit){c.moveToFirst();history.addView(button(this,"查看更早消息",0,()->{limit+=40;int h=history.getHeight(),y=scroll.getScrollY();refresh();scroll.post(()->{if(history!=null)scroll.scrollTo(0,history.getHeight()-h+y);});}),-1,-2);}
             while(c.moveToNext()){
                 long id=c.getLong(0),ts=c.getLong(3);
-                String k=c.getString(1),s=c.getString(2);boolean me=k.equals("me")||k.equals("screen")||k.equals("photo");
+                String k=c.getString(1),s=ChatTone.display(k,c.getString(2));boolean me=k.equals("me")||k.equals("screen")||k.equals("photo");
                 if(ts-prev>900000){TextView date=label(this,Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MM月dd日  HH:mm")),12,MUTED);date.setGravity(Gravity.CENTER);history.addView(date,-1,d(34));}
                 prev=ts;
                 LinearLayout wrap=line(this,true);wrap.setGravity(me?Gravity.RIGHT:Gravity.LEFT);
@@ -383,6 +383,7 @@ public class Main extends Activity {
                     if(i==0)getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("消息",s));
                     if(i==1)fact(-1,s,false);if(i==2){db.delete("entries","id=?",new String[]{""+id});refresh();}
                 }).show();return true;});
+                NativeSearch.links(t);
                 wrap.addView(t,-2,-2);
                 }
                 if(k.equals("error")){
@@ -413,8 +414,9 @@ public class Main extends Activity {
         Switch v=new Switch(this);v.setText(name);v.setTextSize(15);v.setTextColor(FG);v.setChecked(flag(key));v.setOnCheckedChangeListener((b,on)->put(key,on?"1":"0"));page.addView(v,-1,d(52));
     }
     void settings(){
-        section("settings","设置");note("哥伦比娅   /   手机版 "+BuildConfig.VERSION_NAME);
+        section("settings","设置");note("哥伦比娅   /   "+BuildConfig.VERSION_NAME);
         item("AI 接口与模型                                   ›",this::api);
+        item("人设与角色卡                                      ›",new Persona(this));
         item("称呼与关系                                        ›",this::relationship);
         item("长期记忆                                            ›",this::memory);
         item("桌宠与悬浮窗                                    ›",this::overlay);
@@ -453,9 +455,9 @@ public class Main extends Activity {
     void api(){new AiSettings(this);}
     void relationship(){
         section("relationship","称呼与关系");
-        EditText rel=field("她怎么称呼你、你们是什么关系",get("relation","自然相处"),"例如：叫我小月，我们是好朋友",true);
+        EditText rel=field("她怎么称呼你、你们是什么关系",Persona.relation(),"例如：叫我小月，我们是好朋友",true);
         rel.setMinLines(3);
-        note("这里只设置你们之间的称呼和关系。留空保存会恢复为自然相处。");
+        note("这里只设置你们之间的称呼和关系。留空恢复为旅行者「空」。完整人设请到「人设与角色卡」中编辑。");
         primary("保存关系",()->{
             String value=stripWhitespace(rel.getText().toString());
             put("relation",value.isEmpty()?"自然相处":value);

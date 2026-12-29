@@ -192,9 +192,10 @@ class Brain {
         model=ApiFormat.modelId(get("url",""),model);
         String reference=!picture||photo?"":identityReference();
         String sys=Voice.context(text,auto,picture,!reference.isEmpty(),photo?images.length:0,trace);
-        if(photo&&text.isEmpty())text=images.length==1?"看看这张图片，跟我聊聊你注意到的细节。":"请按顺序逐张仔细看看这 "+images.length+" 张图片，每张都展开聊聊。";
+        if(photo&&text.isEmpty())text=images.length==1?"给你看看这个。":"给你看看这 "+images.length+" 张图。";
         JSONArray turns=new JSONArray();
-        if(!picture)Voice.history(turns,auto);
+        if(!picture||flag("plus_images"))Voice.history(turns,auto,picture);
+        sys=Plus.prepare(turns,text,sys,picture,auto);
         return new Body(ApiFormat.current(),model,sys,turns,text,reference,images);
     }
     static String identityReference(){
@@ -262,16 +263,19 @@ class Brain {
                 key=crypt(token,false);
                 trace.request(url,payload,images,key);
                 JSONObject response;
-                try{response=http(url,payload,key,trace);}
+                try{response=NativeSearch.exchange(url,payload,key,trace);}
                 catch(HttpFailure e){
                     if(!payload.omitUnsupportedDetail(e))throw e;
                     trace.field("重试原因","接口不接受 detail，移除所有图片的 detail 后再发");
-                    response=http(url,payload,key,trace);
+                    response=NativeSearch.exchange(url,payload,key,trace);
                 }
                 String content=payload.format.reply(response);
                 trace.field("模型正文（处理前）",Diagnostics.redact(content,key));
-                String[] result=!picture?parse(content):new String[]{content,"",""};
-                result[0]=Voice.natural(result[0],!picture||photo?text:Capture.userNote(text));
+                String[] raw=!picture?parse(content):new String[]{content,"",""};
+                String question=!picture||photo?text:Capture.userNote(text);
+                raw[0]=Voice.natural(raw[0],question);
+                String[] result=ChatTone.render(raw,question,picture);
+                Plus.finish(result);
                 if(trace.storyUsed)result[1]="";
                 if(!result[1].isEmpty())trace.field("提取的记忆",Diagnostics.redact(result[1],key));
                 if(!result[2].isEmpty())trace.field("提取的表情",result[2]);
@@ -281,7 +285,8 @@ class Brain {
                     if(!auto&&!picture&&flag("learn")&&!Voice.explicit(text))remember(result[1]);
                     if(!picture)say(result[0],face(result[2]),auto,trace);
                     else{
-                        trace.finish(add(photo?"photoReply":"screenReply",result[0],-1));refresh();
+                        long id=add(photo?"photoReply":"screenReply",result[0],-1);
+                        ChatTone.remember(id,result);trace.finish(id);refresh();
                         if(main!=null)main.act(result[0]);
                         if(pet!=null)pet.imageReply(result[0]);
                     }

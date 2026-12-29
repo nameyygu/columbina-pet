@@ -2,7 +2,7 @@
 
 Native Java Android app. JDK 21, Gradle 8.9, Android Gradle Plugin 8.7.3, compile SDK 36, target SDK 35, minimum SDK 28 (Android 9). Install Node.js 24 for shared art staging. Use Android Studio or run gradlew.bat :app:assembleDebug. The debug package has the .test suffix. Use a release build for personal data.
 
-The packaged character card is in app/src/main/assets/persona.txt. Settings only edits the relationship and form of address. Legacy persona preferences are ignored. See the file overrides below. Diagnostics hides the system prompt for all protocols, including previously stored requests on export. The AI service still receives the full prompt. Local assets and traffic to a user-selected endpoint are not a secrecy boundary.
+A saved Plus card overrides the local config/persona.txt or staged profile. Reset to default and save to use the original provider again. See the file overrides below. Diagnostics hides the system prompt for all protocols, including previously stored requests on export. The AI service still receives the full prompt. Local assets and traffic to a user-selected endpoint are not a secrecy boundary.
 
 - Main and Design implement the chat, settings, memory editor and character display.
 - Moon handles SQLite, preferences, memory selection and Android Keystore.
@@ -23,3 +23,11 @@ Screen observation uses a foreground MediaProjection session for a configurable 
 ## 本机资料
 
 三端共用的人设包、可选剧情库和导入位置见 [跨端指南](../README.md)。配置变更后重新启动应用。调试包带有使用虚构数据的记忆导入导出测试。
+
+## Plus changes
+
+Android only. The editor sends the active card to the configured provider. Optional image notes support follow-up questions without resending old pictures. Native search and Tavily are alternatives; search requests may send a query to a separate provider. Keep real keys and personal assets outside source control.
+
+For offline tests run PowerShell 7 with a JDK on PATH:
+    ./offline/check.ps1 -AndroidJar <path-to-android.jar> -JsonJar <path-to-org.json-runtime-jar>
+The isolated test doubles are outside app/src. Use the regular Gradle build for the application.

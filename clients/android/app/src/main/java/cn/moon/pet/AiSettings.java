@@ -161,6 +161,13 @@ final class AiSettings {
         a.page.addView(showDetails,-2,-2);
         a.primary("保存接口",this::save);
         gap(a.page,12);
+        a.toggle("plus_images","记住近期看图对话");
+        a.note("看图笔记仅随最近 18 条消息发送给所选模型，不重发旧图。诊断记录可能包含笔记。关闭后不带入图片对话，清空聊天可删除记录。");
+        a.toggle("plus_native","模型按需联网");
+        a.note("只用于文字聊天，启用后暂停 Tavily。搜索可能额外计费，请勿输入隐私。可说「不要联网」跳过本轮，主动搜索时可查看返回的来源。");
+        a.item("联网搜索密钥 · Tavily  ›",new SearchSettings(a));
+        a.toggle("plus_auto","Tavily 时效关键词搜索");
+        a.note("关闭模型按需联网后可发送「搜索 关键词」。自动搜索会将含最新消息、实时价格等词的单条消息发给 Tavily，可能消耗额度。");
         a.toggle("identity_ref","看屏时附带哥伦比娅参考图");
         a.note("相册一次可发 1–6 张图。多图分析需要支持多张图片的视觉模型。视觉模型与聊天模型共用地址和密钥。");
         exact=option("使用完整地址，不自动补路径",flag("exact"));

@@ -49,7 +49,7 @@ final class QuickChat extends LinearLayout {
         long failureId=-1;
         if(text==null){
             try(Cursor c=db.rawQuery("select body,id,kind from entries where kind in ('her','screenReply','photoReply','error') order by id desc limit 1",null)){
-                if(c.moveToFirst()){text=c.getString(0);if(c.getString(2).equals("error"))failureId=c.getLong(1);}
+                if(c.moveToFirst()){text=ChatTone.display(c.getString(2),c.getString(0));if(c.getString(2).equals("error"))failureId=c.getLong(1);}
             }
         }
         if(failureId>=0)displayError(text,ApiErrors.lookup(failureId));else display(text);
