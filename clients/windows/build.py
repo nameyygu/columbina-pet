@@ -62,7 +62,7 @@ def build(runtime, out):
     package["version"] = version if version.count(".") == 2 else version + ".0"
     manifest.write_text(json.dumps(package, ensure_ascii=False, indent=2), "utf-8")
     compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-    subprocess.run([str(compiler), "/nologo", "/optimize+", "/r:System.Web.Extensions.dll",
+    subprocess.run([str(compiler), "/nologo", "/optimize+", "/r:System.Web.Extensions.dll", "/r:System.Windows.Forms.dll",
                     "/out:" + str(app / "WindowBounds.exe"), str(SRC / "WindowBounds.cs")], check=True)
     shutil.copy2(SRC / "使用说明.md", out / "使用说明.md")
     return version

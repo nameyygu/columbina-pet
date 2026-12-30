@@ -541,7 +541,7 @@ async function init(){
   input.onpaste=e=>{if(e.clipboardData.files.length){e.preventDefault();addFiles([...e.clipboardData.files])}}
   const full=button('完整聊天',()=>desktop.fullChat(),'full-chat')
   document.querySelector('nav').prepend(full)
-  desktop.onMode(compact=>{document.body.classList.toggle('compact',compact);if(compact)input.focus()})
+  desktop.onMode(compact=>document.body.classList.toggle('compact',compact))
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&document.body.classList.contains('compact'))desktop.petMode()})
   const float=button('收起到桌宠',()=>desktop.petMode(),'collapse-chat')
   float.title='隐藏聊天窗口，保留桌宠'
