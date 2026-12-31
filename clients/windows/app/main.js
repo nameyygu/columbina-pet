@@ -290,6 +290,12 @@ function handlers(){
       return {error:error.error,detail:error.detail.replace(/请联系站长|联系站长/g,'请').replace('本次拒绝不会触发本站封禁。','')}
     }finally{active=null}
   })
+  bind('summary','chat',async ({rows,intimate})=>{
+    if(!cfg.key||!Array.isArray(rows)||!rows.length||rows.length>30)return ''
+    try{
+      return await model.summarize(cfg,rows,intimate===true,AbortSignal.timeout(65000))
+    }catch{return ''}
+  })
   bind('stop','chat',()=>active?.abort())
   bind('pet-mode','chat',petMode)
   bind('capture','chat',capture)

@@ -259,22 +259,62 @@ public class PetService extends Service {
             if(awake&&!Capture.takingShot()&&flag("walk")&&!dragging&&extra==null&&ms-lastMove>120000){lastMove=ms;doll.play("原地踏步",false);walk(pos.x,pos.x>maxX/2?0:maxX,0);}
         }
         if(ms-num("attempt",0)>3600000&&!get("city","").isEmpty()){put("attempt",""+ms);Brain.fetch(get("city",""));}
+        // Explicit timers remain local, on time, and never become AI instructions.
+        boolean custom=false;
         for(String row:get("custom","").split("\n")){
-            if(row.length()>6&&due(row,row.substring(0,5),now))Moon.say(Conversation.custom(row.substring(6)),-1,true);
-        }
-        if(flag("daily")){
-            for(String time:new String[]{"08:00","12:00","18:30","22:30","23:30"}){
-                if((!time.equals("23:30")||awake)&&due(time,time,now))Moon.say(Conversation.reminder(time),-1,true);
+            if(row.length()>6&&due(row,row.substring(0,5),now)){
+                Moon.say(Conversation.custom(row.substring(6)),-1,true);
+                custom=true;
             }
-            if(awake&&now.getHour()>=9&&now.getHour()<21&&now.getHour()%2==1&&due("water"+now.getHour(),String.format(Locale.ROOT,"%02d:30",now.getHour()),now))
-                Moon.say(Conversation.reminder("water"),-1,true);
         }
-        if(writing||Capture.composing()||Brain.pending!=null||!flag("auto")||!awake||busy||flag("waiting")||now.getHour()<8||now.getHour()>=23)return;
-        if(ms-num("last",ms)>num("interval",120)*60000L){
-            put("waiting","1");
-            String q=Conversation.nudge();
-            Brain.send(q,null,true);
+        if(custom){put("lastCare",""+ms);return;}
+        if(carePending||!quiet(ms)||!flag("enabled"))return;
+        String slot=flag("daily")?Care.daily(now,id->now.toLocalDate().toString().equals(get("due"+id,""))):null;
+        if(slot!=null){
+            if(slot.equals("23:30")&&!awake)return;
+        }else{
+            if(!awake||!idleDue(now,ms)||ms<num("retryCare",0))return;
+            slot=Care.IDLE;
         }
+        carePending=true;
+        started=ms;
+        lastAtStart=lastChat();
+        if(!Brain.ready()){
+            completeCare(slot,Conversation.localCare(slot),new Diagnostics("本地关怀 · 未配置 AI"));
+        }else if(!Brain.send(slot,new android.graphics.Bitmap[0],true,false))carePending=false;
+    }
+    boolean carePending;
+    long started,lastAtStart;
+    long lastChat(){return Math.max(num("last",0),num("lastReply",0));}
+    boolean idleDue(LocalDateTime now,long ms){
+        return flag("auto")&&lastChat()>0&&Care.idle(now.getHour(),ms-lastChat(),num("interval",120),flag("waiting"));
+    }
+    boolean quiet(long ms){
+        boolean draft=main!=null&&((main.edit!=null&&main.edit.length()>0)||main.loadingPhotos!=null||!main.photos.isEmpty());
+        return Care.quiet(ms,lastChat(),num("lastCare",0),busy||Brain.pending!=null||revealing!=-1||
+            draft||writing||dragging||Capture.composing()||Capture.takingShot());
+    }
+    void completeCare(String slot,String content,Diagnostics trace){
+        if(!carePending)return;
+        carePending=false;
+        long ms=System.currentTimeMillis();
+        if(pet!=this||!flag("enabled")||!Care.current(ms,started,lastChat(),lastAtStart)||!quiet(ms))return;
+        LocalDateTime now=LocalDateTime.now();
+        boolean idle=Care.IDLE.equals(slot);
+        if((idle||slot.equals("23:30"))&&(!getSystemService(PowerManager.class).isInteractive()
+            ||getSystemService(KeyguardManager.class).isKeyguardLocked()))return;
+        if(idle){
+            if(!idleDue(now,ms))return;
+        }else if(!flag("daily")||!slot.equals(Care.daily(now,id->false)))return;
+        // A failed provider call must not turn into a canned message or a 30-second retry loop.
+        if(!idle)put("due"+slot,now.toLocalDate().toString());
+        if(content==null||content.trim().isEmpty()){
+            put("retryCare",""+(ms+10*Care.MIN));
+            return;
+        }
+        if(idle)put("waiting","1");
+        put("lastCare",""+ms);
+        Moon.say(content,-1,true,trace);
     }
     final Runnable tick=new Runnable(){public void run(){check();timer.postDelayed(this,30000);}};
     public void onDestroy(){timer.removeCallbacksAndMessages(null);remove();pet=null;super.onDestroy();if(main!=null)main.status();}
