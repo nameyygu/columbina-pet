@@ -24,6 +24,8 @@ web/config/
 *.sqlite*
 outlook.json
 outlook.json.*.tmp
+qq.json
+qq.json.*.tmp
 *.dpapi
 *.key
 *.zip

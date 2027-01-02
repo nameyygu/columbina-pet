@@ -232,7 +232,7 @@ if(require.main===module){
   })
   const db=new DatabaseSync('accounts.sqlite')
   db.exec('pragma journal_mode=WAL; pragma busy_timeout=5000; pragma foreign_keys=ON')
-  const {createMailer}=require('./outlook')
+  const {createMailer}=require('./mail')
   const server=https.createServer({...tls(),requestTimeout:30000,headersTimeout:10000},createHandler(db,createMailer()))
   let certificate=fs.statSync('/etc/columbina-web/fullchain.pem').mtimeMs
   setInterval(()=>{

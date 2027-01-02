@@ -14,9 +14,20 @@ Android、Windows 和 Web 在「设置 → 账号与同步」使用同一套账�
 
 1. 使用 Node.js 24。把 `direct` 目录部署在网站静态文件目录之外。以专用非特权用户运行，在独立的可写目录保存 `accounts.sqlite` 和发信授权。目录权限设为 0700，备份时使用 SQLite 在线备份或先停止服务。
 2. `direct/server.js` 默认监听 HTTPS 27643，读取 `/etc/columbina-web/privkey.pem` 和 `fullchain.pem`，证书更新后自动重载。可用环境变量 `PORT` 调整端口。部署自己的服务时同步修改三端的连接白名单、网络策略及 `web/public/account/project.js`。
-3. 在 Microsoft Entra 目录注册支持个人微软账号的应用，启用公共客户端流程。使用 Microsoft Graph 委托权限 `Mail.Send`，以及 `openid email offline_access` 核验邮箱和刷新授权。无需读信权限或客户端密钥。
-4. 在服务的工作目录，以运行服务的同一个用户执行 `node /opt/columbina-sync/authorize.js <应用客户端ID> <发件主邮箱>`。按终端指引在微软网站完成授权。将生成仅该用户可读写的 `outlook.json`，也可通过 `OUTLOOK_DIR` 指定独立目录。请勿把文件放进仓库、安装包或静态站点。
-5. 使用服务管理器启动 `node /opt/columbina-sync/server.js`，配置开机自启。检查 `GET /health` 后，用自己的收件地址测试注册、登录和重置。健康检查只反映服务在线。未配置发信或授权失效时，发码接口返回 503，密码登录和已登录设备的同步仍可用。
+3. 选择以下一种发信方式。用户可以使用其他服务商的收件邮箱。凭据文件只保存在服务器上，请勿放进仓库、安装包或静态站点。
+4. 使用服务管理器启动 `node /opt/columbina-sync/server.js`，配置开机自启。检查 `GET /health` 后，用自己的收件地址测试注册、登录和重置。健康检查只反映服务在线。未配置发信或授权失效时，发码接口返回 503，密码登录和已登录设备的同步仍可用。
+
+### QQ 邮箱
+
+设置服务环境变量 `MAIL_PROVIDER=qq`。在 QQ 邮箱网页设置中开启 SMTP 服务，生成独立授权码。将发件地址和授权码分别写入服务器 `/etc/columbina-sync/qq.json` 的 `email` 与 `authorization` 字段。文件归 root 所有，属组设为服务专用组，权限设为 0640。需要系统 Python 3 和可直连的 `smtp.qq.com:465`。更换授权码后，下次发信会读取新文件。
+
+### Outlook
+
+设置 `MAIL_PROVIDER=outlook`。在 Microsoft Entra 目录注册支持个人微软账号的应用，启用公共客户端流程。使用 Microsoft Graph 委托权限 `Mail.Send`，以及 `openid email offline_access` 核验邮箱和刷新授权。
+
+在服务工作目录以服务用户执行 `node /opt/columbina-sync/authorize.js <应用客户端ID> <发件主邮箱>`。按指引在微软网站完成授权，生成仅该用户可读写的 `outlook.json`。可通过 `OUTLOOK_DIR` 指定独立目录。
+
+### 验证与兼容
 
 验证码按邮箱和用途隔离，10 分钟有效。每种用途 60 秒可重发一次，错误 5 次后作废。重启服务会使未使用的验证码失效。旧版尚未验证邮箱的账号仅保留密码登录，不能凭未验证的邮箱地址取回原有数据。
 
