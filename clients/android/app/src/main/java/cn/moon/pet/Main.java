@@ -22,7 +22,7 @@ public class Main extends Activity {
     LinearLayout root,history,page,bar;
     ScrollView scroll;
     Doll doll;
-    TextView info,hint,bubble,sendBtn,floatBtn;
+    TextView info,hint,bubble,sendBtn,floatBtn,title;
     EditText edit;
     static final int PICK_PHOTO=34,EXPORT_LOG=35,IMPORT_MEMORY=36,EXPORT_MEMORY=37;
     LinearLayout attachment;
@@ -37,6 +37,7 @@ public class Main extends Activity {
     final Runnable hide=()->{if(bubble!=null)bubble.setVisibility(View.GONE);if(hint!=null)hint.setVisibility(View.VISIBLE);};
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        if(state!=null&&state.containsKey("memoryBoth"))memoryBoth=state.getBoolean("memoryBoth");
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
         root=line(this,true);root.setGravity(Gravity.TOP);root.setBackgroundColor(BG);
         if(Build.VERSION.SDK_INT>=30){
@@ -92,6 +93,7 @@ public class Main extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);
+        if(memoryBoth!=null)state.putBoolean("memoryBoth",memoryBoth);
         state.putString("draft",edit==null?draft:edit.getText().toString());
         ArrayList<Uri> saved=new ArrayList<>();
         for(Photo photo:photos)saved.add(photo.uri);
@@ -132,7 +134,7 @@ public class Main extends Activity {
         if(edit!=null)draft=edit.getText().toString();
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(),0);
         root.requestFocus();ui.removeCallbacks(hide);screen=key;root.removeAllViews();
-        info=hint=bubble=floatBtn=sendBtn=null;doll=null;edit=null;history=null;attachment=null;
+        info=hint=bubble=title=floatBtn=sendBtn=null;doll=null;edit=null;history=null;attachment=null;
         bar=line(this,false);bar.setPadding(d(10),d(7),d(6),d(7));root.addView(bar,-1,-2);
     }
     TextView strong(String text,int size){TextView t=label(this,text,size,FG);t.setTypeface(Typeface.DEFAULT_BOLD);return t;}
@@ -217,20 +219,24 @@ public class Main extends Activity {
         super.onActivityResult(code,result,data);
         if(code==IMPORT_MEMORY || code==EXPORT_MEMORY){
             if(result!=RESULT_OK || data==null || data.getData()==null)return;
+            if(memoryBoth==null||memoryBoth!=Intimacy.enabled()){toast("页面或模式已变更，请重新操作");return;}
+            final boolean both=memoryBoth;
+            memoryBoth=null;
             Uri file=data.getData();
             pool.execute(()->{
                 try{
                     if(code==EXPORT_MEMORY){
-                        MemoryFile.exportFile(getContentResolver(),file);
+                        MemoryFile.exportFile(getContentResolver(),file,both);
                         ui.post(()->toast("长期记忆已导出"));
                     }else{
-                        Map<String,Boolean> entries=MemoryFile.readFile(getContentResolver(),file);
+                        MemoryArchive entries=MemoryFile.readFile(getContentResolver(),file,both);
                         ui.post(()->{
                             if(isFinishing() || isDestroyed())return;
-                            confirm("合并 "+entries.size()+" 条记忆？已有记忆会保留，相同文本合并置顶状态。",()->pool.execute(()->{
+                            if(both!=Intimacy.enabled())return;
+                            confirm("合并普通记忆 "+entries.normal.size()+" 条"+(both?"、亲密记忆 "+entries.extra.size()+" 条":"（仅导入普通记忆）")+"？保留现有内容，各区独立去重并合并置顶状态。",()->pool.execute(()->{
                                 try{
-                                    MemoryFile.merge(entries);
-                                    ui.post(()->{if(!isDestroyed() && screen.equals("memory"))memory();toast("记忆已合并");});
+                                    MemoryFile.merge(entries,both);
+                                    ui.post(()->{if(!isDestroyed() && screen.equals("memory"))memory();toast("长期记忆已合并");});
                                 }catch(Exception e){ui.post(()->toast("记忆保存失败"));}
                             }));
                         });
@@ -295,7 +301,7 @@ public class Main extends Activity {
         attachment.removeAllViews();
         boolean loading=loadingPhotos!=null;
         attachment.setVisibility(photos.isEmpty()&&!loading?View.GONE:View.VISIBLE);
-        edit.setHint(photos.isEmpty()?"和她说点什么…":"配点文字，也可以留空");
+        edit.setHint(photos.isEmpty()?(Intimacy.enabled()?"18+ · 亲密对话…":"和她说点什么…"):"配点文字，也可以留空");
         if(loading){
             flex(attachment,label(this,"正在读取 "+loadingPhotos.size()+" 张图片…",13,MUTED));
             attachment.addView(button(this,"取消",0,()->{loadingPhotos=null;showAttachment();}));
@@ -346,7 +352,7 @@ public class Main extends Activity {
                 else startActivity(new Intent(this,Look.class));
             }
             if(i==1){if(Capture.isActive())stopService(new Intent(this,Capture.class));else toast("屏幕观察尚未开启");}
-            if(i==2)album();if(i==3)fact(-1,"",false);if(i==4)api();if(i==5)Review.show(this);
+            if(i==2)album();if(i==3)fact(FactStore.text(),-1,"",false);if(i==4)api();if(i==5)Review.show(this);
         }).show();
     }
     void album(){
@@ -384,11 +390,12 @@ public class Main extends Activity {
     }
     void refresh(){
         status();if(history==null)return;history.removeAllViews();
-        try(Cursor c=db.rawQuery("select id,kind,body,stamp,face from (select * from entries where kind!='fact' "+(Intimacy.enabled()?"":"AND kind NOT IN ('intimate_me','intimate_her') ")+"order by id desc limit "+(limit+1)+") order by id",null)){
+        try(Cursor c=db.rawQuery("select id,kind,body,stamp,face from (select * from entries where kind!='fact' "+(Intimacy.enabled()?"":"AND kind NOT IN ('intimate_me','intimate_her','intimate_photo','intimate_screen','intimate_photoReply','intimate_screenReply') ")+"order by id desc limit "+(limit+1)+") order by id",null)){
             long prev=0;
             if(c.getCount()>limit){c.moveToFirst();history.addView(button(this,"查看更早消息",0,()->{limit+=40;int h=history.getHeight(),y=scroll.getScrollY();refresh();scroll.post(()->{if(history!=null)scroll.scrollTo(0,history.getHeight()-h+y);});}),-1,-2);}
             while(c.moveToNext()){
                 long id=c.getLong(0),ts=c.getLong(3);
+                FactStore source=FactStore.message(c.getString(1));
                 String k=c.getString(1).replaceFirst("^intimate_",""),s=ChatTone.display(k,c.getString(2));boolean me=k.equals("me")||k.equals("screen")||k.equals("photo");
                 if(ts-prev>900000){TextView date=label(this,Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MM月dd日  HH:mm")),12,MUTED);date.setGravity(Gravity.CENTER);history.addView(date,-1,d(34));}
                 prev=ts;
@@ -400,7 +407,7 @@ public class Main extends Activity {
                 TextView t=label(this,chunks[part],15,k.equals("error")?PINK:FG);t.setBackground(box(me?BLUE:0xff202937,16));t.setPadding(d(14),d(10),d(14),d(10));t.setMaxWidth((int)(getResources().getDisplayMetrics().widthPixels*.79));
                 t.setOnLongClickListener(v->{new AlertDialog.Builder(this).setItems(new String[]{"复制","加入长期记忆","删除这条消息"},(a,i)->{
                     if(i==0)getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("消息",s));
-                    if(i==1)fact(-1,s,false);if(i==2){Review.clear();Scene.clear();db.delete("entries","id=?",new String[]{""+id});refresh();}
+                    if(i==1)Memo.choose(this,source,id,s);if(i==2){Review.clear();Scene.clear();db.delete("entries","id=?",new String[]{""+id});refresh();}
                 }).show();return true;});
                 NativeSearch.links(t);
                 wrap.addView(t,-2,-2);
@@ -455,17 +462,19 @@ public class Main extends Activity {
         if(busy||Brain.pending!=null){toast("请等待当前回复");return;}
         boolean enabling=!Intimacy.enabled();
         new AlertDialog.Builder(this).setTitle(enabling?"切换对话方式？":"恢复默认对话？")
+            .setMessage(enabling?"仅限成年人。你扮演旅行者，与她都是成年人，彼此非常亲密。她会按自己的意愿用含蓄的台词或（动作）回应，也可以主动亲近，双方都可以随时停下。模型仍可能拒绝。\n\n模型建议：推荐使用 GPT 系列。使用 DeepSeek、Qwen（通义千问）等模型时，部分亲密请求可能被拦截，影响互动体验。实际效果取决于模型版本和服务商。\n\n普通长期记忆继续生效，亲密对话新增的记忆单独保存，可在记忆页管理自动写入。关闭模式只隐藏，不删除。文字、截图或相册图片及相关记忆会发给所选 AI（包括视觉模型），保存在本机，并可出现在浮窗、诊断及导出日志中。关闭会隐藏这些消息，再开启可继续。清空聊天会同时删除两种模式的记录。":"关闭后隐藏本区记录，不会删除。")
             .setNegativeButton("取消",null)
             .setPositiveButton(enabling?"我已满 18 岁，开启":"关闭",(dialog,which)->{
                 if(busy||Brain.pending!=null){toast("请等待当前回复");return;}
                 finishReply();
                 if(!enabling)Scene.clear();
-                put(Intimacy.KEY,enabling?"1":"0");
+                Review.clear();put(Intimacy.KEY,enabling?"1":"0");
             }).show();
     }
     void settings(){
         section("settings","设置");note("哥伦比娅   /   "+BuildConfig.VERSION_NAME);
         item("AI 接口与模型                                   ›",this::api);
+        item("人设与角色卡                                      ›",new Persona(this));
         item("称呼与关系                                        ›",this::relationship);
         item("长期记忆                                            ›",this::memory);
         item("账号与同步",()->accounts.show());
@@ -474,7 +483,7 @@ public class Main extends Activity {
         item("聊天日志与诊断                              ›",this::diagnostics);
         note("默认在本机保存记忆和聊天记录；登录后可同步长期记忆。配置 AI 后，你选择的服务会收到聊天所需的上下文，包括称呼与关系、相关记忆、近期对话、时间、电量和天气。屏幕观察首次授权后默认保持 30 分钟，期间可跨应用截图，确认发送后才上传。");
         note("诊断记录"+(flag("diagnostics")?"已开启":"已关闭")+"。开启后会在本机保存模型请求和返回的文字，可在「聊天日志与诊断」中管理。");
-        item("清空聊天记录",()->confirm("删除全部聊天记录和诊断信息？长期记忆会保留。",()->{Review.clear();Scene.clear();db.delete("entries","kind!='fact'",null);prefs.edit().remove("session").apply();toast("已清空对话");}));
+        item("清空聊天记录",()->confirm("删除两种模式的全部聊天记录和诊断信息？长期记忆会保留。",()->{Review.clear();Scene.clear();db.delete("entries","kind!='fact'",null);prefs.edit().remove("session").apply();toast("已清空对话");}));
         note("返回上一页时，输入框里的更改需要先保存。开关即时生效。");
     }
     void confirm(String s,Runnable r){new AlertDialog.Builder(this).setMessage(s).setNegativeButton("取消",null).setPositiveButton("确定",(a,b)->{if(!busy&&Brain.pending==null)r.run();else toast("请等待当前回复");}).show();}
@@ -483,9 +492,9 @@ public class Main extends Activity {
         section("diagnostics","聊天日志与诊断");
         toggle("diagnostics","在本机记录 AI 请求与回复详情");
         note("开启后记录关系称呼、相关记忆、近期对话、模型返回、处理过程和报错。关闭后只保留普通聊天记录及已有诊断信息。");
-        primary("导出全部聊天日志",()->{
+        primary(Intimacy.enabled()?"导出全部聊天日志":"导出普通聊天日志",()->{
             if(Diagnostics.exporting){toast("正在导出，请稍候");return;}
-            new AlertDialog.Builder(this).setTitle("导出全部聊天与诊断信息？")
+            new AlertDialog.Builder(this).setTitle(Intimacy.enabled()?"导出全部聊天与诊断信息？":"导出普通聊天与诊断信息？")
                 .setMessage("将保存为明文 TXT，包含私人对话、关系称呼和发给模型的记忆。应用会排除图片数据和接口密钥，分享前仍请检查敏感内容。")
                 .setNegativeButton("取消",null).setPositiveButton("选择保存位置",(dlg,i)->{
                     String name="哥伦比娅-聊天诊断-"+LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))+".txt";
@@ -494,7 +503,7 @@ public class Main extends Activity {
                     catch(ActivityNotFoundException e){toast("未找到系统文件保存工具");}
                 }).show();
         });
-        note("按时间导出当前所有聊天，包含未加载的旧消息。每条回复下有对应的诊断详情。升级前或关闭记录时的消息无法补录接口数据。");
+        note("只导出当前可见的对话。每条回复下有对应的诊断详情。升级前或关闭记录时的消息无法补录接口数据。");
         note("排查时先找问题回复，比较「模型正文（处理前）」和聊天原文，再核对关系称呼、相关记忆和请求中的对话历史。");
         note("点失败消息下的「查看详情」可查看服务商原文。错误详情随失败消息保存在本机，关闭诊断也能查看。删除消息或清空诊断可移除详情。");
         note("历史请求可能包含后来删除的对话或记忆。可单独清空诊断信息，清空聊天也会删除全部诊断。已经导出的文件需自行保管。");
@@ -505,50 +514,68 @@ public class Main extends Activity {
     void api(){new AiSettings(this);}
     void relationship(){
         section("relationship","称呼与关系");
-        String saved=get("relation","");
-        EditText rel=field("她怎么称呼你、你们是什么关系",saved.equals("自然相处")?"":saved,"例如：叫我小月，我们是好朋友",true);
+        EditText rel=field("她怎么称呼你、你们是什么关系",Persona.relation(),"例如：叫我小月，我们是好朋友",true);
         rel.setMinLines(3);
-        note("这里只设置你们之间的称呼和关系。留空使用默认设置。");
+        note("这里只设置你们之间的称呼和关系。留空恢复为旅行者「空」。完整人设请到「人设与角色卡」中编辑。");
         primary("保存关系",()->{
             String value=stripWhitespace(rel.getText().toString());
             put("relation",value.isEmpty()?"自然相处":value);
             toast("关系已保存");settings();
         });
     }
+    Boolean memoryBoth;
     void memoryDocument(boolean export){
+        memoryBoth=Intimacy.enabled();
         Intent intent=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json");
         if(export)intent.putExtra(Intent.EXTRA_TITLE,"哥伦比娅-长期记忆.json");
         try{startActivityForResult(intent,export?EXPORT_MEMORY:IMPORT_MEMORY);}
         catch(ActivityNotFoundException e){toast("未找到文件选择器");}
     }
-    void memory(){
-        section("memory","长期记忆");toggle("learn","自动记住重要信息");
-        note("可对她说“记住我喜欢下雨天”。开启 AI 后也会从聊天中提取偏好和约定。置顶内容优先提供给 AI。删除记忆不会删除聊天原文。");
-        item("＋  添加记忆",()->fact(-1,"",false));
-        item("导出长期记忆",()->confirm("导出明文 JSON？文件包含长期记忆和置顶状态，可以在另一台设备上导入。",()->memoryDocument(true)));
+    void memory(){memory(FactStore.text());}
+    void memory(FactStore store){
+        if(!store.visible()){memory(FactStore.NORMAL);return;}
+        boolean intimate=store==FactStore.PRIVATE;
+        section("memory",intimate?"亲密记忆 · 18+":"长期记忆");
+        if(Intimacy.enabled())item(intimate?"查看普通记忆   ›":"查看亲密记忆（18+）   ›",
+            ()->memory(intimate?FactStore.NORMAL:FactStore.PRIVATE));
+        note("重要约定未提取时可能额外请求一次 AI，仅使用本区近期文字。长按聊天消息可多选总结或保留原文。");
+        toggle(store.learnKey,intimate?"自动记住亲密对话中的重要信息":"自动记住重要信息");
+        note(intimate?"普通记忆仍生效，这里的记忆在开启 18+ 后用于主动文字和图片对话。可说“记住……”或手动添加；自动提取取决于模型。关闭模式只隐藏，清空聊天不删除。开启时导出会同时包含两区记忆。"
+            :"普通记忆在两种文字模式下都生效。可说“记住我喜欢下雨天”。置顶优先提供给 AI，删除记忆不删除原文。");
+        item(intimate?"＋  添加亲密记忆":"＋  添加记忆",()->fact(store,-1,"",false));
+        boolean both=Intimacy.enabled();
+        item(both?"导出全部长期记忆":"导出长期记忆",()->confirm(both?
+            "普通和亲密记忆及置顶状态将一起写入一个明文 JSON，含私人内容，请妥善保管。":"仅导出普通记忆和置顶状态，文件为明文 JSON。",
+            ()->{if(both==Intimacy.enabled())memoryDocument(true);}));
         item("导入长期记忆",()->memoryDocument(false));
-        try(Cursor c=db.rawQuery("select id,body,pin from entries where kind='fact' order by pin desc,id desc",null)){
-            if(c.getCount()==0)note("还没有记忆。你们的故事从这里开始。");
+        try(Cursor c=db.rawQuery(store.list,null)){
+            if(c.getCount()==0)note(intimate?"还没有亲密记忆。":"还没有记忆。你们的故事从这里开始。");
             while(c.moveToNext()){
-                int id=c.getInt(0);String s=c.getString(1);boolean pin=c.getInt(2)==1;
-                item((pin?"★  ":"")+s,()->fact(id,s,pin));
+                long id=c.getLong(0);String s=c.getString(1);boolean pin=c.getInt(2)==1;
+                item((pin?"★  ":"")+s,()->fact(store,id,s,pin));
             }
         }
         if(!get("relation","").isEmpty())note("称呼和关系请在「称呼与关系」中设置。");
-        gap(page,10);item("清空长期记忆",()->confirm("清空所有长期记忆？",()->{db.delete("entries","kind='fact'",null);memory();}));
+        String label=intimate?"亲密长期记忆":"普通长期记忆";
+        gap(page,10);item("清空"+label,()->confirm("只删除"+label+"？此操作不可撤销。",()->{
+            if(store.visible()){db.delete(store.table,FactStore.FACT,null);memory(store);}
+        }));
     }
-    void fact(int id,String s,boolean pin){
+    void fact(FactStore store,long id,String s,boolean pin){
+        if(!store.visible())return;
         LinearLayout l=line(this,true);l.setPadding(d(20),d(8),d(20),0);EditText e=input(this,s,"想让她记住什么？",true);e.setMaxLines(7);e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(400)});l.addView(e,-1,-2);
         CheckBox check=new CheckBox(this);check.setText("置顶");check.setChecked(pin);l.addView(check);
-        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("长期记忆").setView(l).setNegativeButton("取消",null).setPositiveButton("保存",(a,i)->{
-            if(val(e).isEmpty())return;
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(store==FactStore.PRIVATE?"亲密记忆 · 18+":"普通长期记忆").setView(l).setNegativeButton("取消",null).setPositiveButton("保存",(a,i)->{
+            if(!store.visible()||val(e).isEmpty())return;
             int p=check.isChecked()?1:0;
-            if(id<0)db.execSQL("insert into entries(kind,body,stamp,pin,face) values('fact',?,?,?,-1)",new Object[]{val(e),System.currentTimeMillis(),p});
-            else db.execSQL("update entries set body=?,pin=? where id=?",new Object[]{val(e),p,id});
-            if(screen.equals("memory"))memory();else toast("记住了");
+            if(id<0)db.execSQL(store.insert,new Object[]{val(e),System.currentTimeMillis(),p});
+            else db.execSQL(store.update,new Object[]{val(e),p,id});
+            if(screen.equals("memory"))memory(store);else toast("记住了");
         });
-        if(id>=0)b.setNeutralButton("忘记",(a,i)->confirm("忘记这条记忆？",()->{db.delete("entries","id=?",new String[]{""+id});memory();}));
+        if(id>=0)b.setNeutralButton("忘记",(a,i)->confirm("忘记这条记忆？",()->{
+            if(store.visible()){db.delete(store.table,FactStore.BY_ID,new String[]{""+id});memory(store);}
+        }));
         b.show();
     }
     void overlay(){
@@ -576,9 +603,10 @@ public class Main extends Activity {
         section("care","陪伴与提醒");
         note("后台状态 · "+(pet==null?"已停止":"运行中")+"。需开启悬浮桌宠或后台陪伴。");
         toggle("auto","主动聊天与记忆关怀");
-        note("08:00–23:00 亮屏时触发，每次等你回复。接入 AI 后会消耗接口额度。");
+        note("08:00–23:00 亮屏解锁时，按最后一次对话结束后的间隔主动问候。你回复前不重复追问。");
         EditText min=field("多久没聊天后主动找你（分钟）",get("interval","120"),"10 至 1440",false);min.setInputType(InputType.TYPE_CLASS_NUMBER);
         toggle("daily","早晚安、用餐作息与喝水提醒");
+        note("主动问候和作息提醒使用近期普通对话。已配置 AI 时会消耗接口额度，未配置时使用本地台词。聊天中或输入时不打断；作息提醒等对话停顿 3 分钟，超过 10 分钟不补发。自定义事项仍按时本地提醒。");
         EditText custom=field("每日自定义提醒 · 每行一条",get("custom",""),"14:30 午休结束\n20:00 记得散步",true);
         EditText city=field("天气城市",get("city",""),"如 上海，留空关闭",false);
         note("使用 Open-Meteo 查询城市天气，不读取定位。后台提醒受系统休眠限制，可能延迟。");
