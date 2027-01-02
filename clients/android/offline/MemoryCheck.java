@@ -54,6 +54,16 @@ public class MemoryCheck {
             }
             ok(parse(format.reply(o)).equals("两人约定用雨铃作暗号"));
         }
+        ok(speaker(true,false).equals("哥伦比娅")&&speaker(true,true).equals("哥伦比娅"));
+        ok(speaker(false,false).equals("空")&&speaker(false,true).equals("旅行者"));
+        ok(named("用户与角色约定下棋",false).equals("空与哥伦比娅约定下棋"));
+        ok(named("用户被角色称为空。",false).isEmpty());
+        ok(named("空喜欢游戏里的角色设计",false).equals("空喜欢游戏里的角色设计"));
+        ok(parse("{\"memory\":\"两人约好下棋\",\"followup\":\"由哥伦比娅发起。\"}").equals("两人约好下棋。由哥伦比娅发起。"));
+        ok(parse("{\"memory\":\"\",\"followup\":\"下次见\"}").isEmpty());
+        ok(parse("{\"memory\":\"约好下棋\",\"followup\":\"密码\"}").isEmpty());
+        ok(important("那就约好了")&&!important("不要保存我们的约定"));
+        ok(SUMMARY.contains("玩笑")&&GUIDE.contains("哥伦比娅")&&RETRY.contains("先写结论"));
         System.out.println("MemoryCheck PASS: "+count);
     }
 }

@@ -16,6 +16,8 @@ def stage(java, destination):
         "care": dict(re.findall(r'case "(\d\d:\d\d)" -> "([^"]+)";', source("Care"))),
         "memoryGuide": json.loads(re.search(r'GUIDE=("[^\n]+");', source("MemoryRules"))[1]),
     }
+    for name in ('SUMMARY','AUTO','RETRY'):
+        rules['memo'+name]=json.loads(re.search(' '+name+r'=("[^\n]+");',source('MemoryRules'))[1])
     if not all(rules.values()):
         raise ValueError("Missing Android conversation rules")
     destination.write_text(json.dumps(rules, ensure_ascii=False, indent=2), "utf-8")

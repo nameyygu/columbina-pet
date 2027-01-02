@@ -34,12 +34,19 @@ export async function openVault(profile){
       const clear=await crypto.subtle.decrypt(cipher(record.iv),key,record.data)
       return JSON.parse(new TextDecoder().decode(clear))
     },
-    write(value){
+    write(value,slot='state'){
+      if(slot!=='state'&&slot!=='preLan')throw Error('slot')
       const bytes=encoder.encode(JSON.stringify(value))
       const next=queue.then(async()=>{
         const iv=crypto.getRandomValues(new Uint8Array(12))
         const data=await crypto.subtle.encrypt(cipher(iv),key,bytes)
         const target=store('readwrite')
+        if(slot==='preLan'){
+          if(value===null)target.delete(slot)
+          else target.put({iv,data,profile},slot)
+          await finished(target.transaction)
+          return
+        }
         const current=await request(target.get('state'))
         if((current?.revision??null)!==seen)throw Error('本机数据已在其他窗口更新，请刷新')
         const revision=crypto.randomUUID()

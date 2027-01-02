@@ -19,10 +19,11 @@ if(location.href==='moon://app/share.html'){
   })
 }else if(location.href==='moon://app/index.html'){
   contextBridge.exposeInMainWorld('desktop',{
+    lan:call('lan'),lanResult:call('lan-result'),onLan:listen('lan-merge'),
     summary:call('summary'),status:call('status'),config:call('config'),saveConfig:call('save-config'),disconnect:call('disconnect'),
     probe:call('probe'),stopProbe:call('stop-probe'),reply:call('reply'),stop:call('stop'),
     newSession:call('new-session'),petMode:call('pet-mode'),capture:call('capture'),
     awake:call('awake'),notice:call('notice'),exportText:call('export'),
-    options:call('desktop-settings'),setLogin:call('set-login'),setShortcut:call('shortcut'),copyShot:call('copy-shot'),hideChat:call('hide-chat'),fullChat:call('full-chat'),onMode:listen('window-mode'),onCapture:listen('request-capture'),onFocus:listen('focus-input')
+    setTop:call('set-top'),options:call('desktop-settings'),setLogin:call('set-login'),setShortcut:call('shortcut'),copyShot:call('copy-shot'),hideChat:call('hide-chat'),fullChat:call('full-chat'),onMode:listen('window-mode'),onCapture:listen('request-capture'),onFocus:listen('focus-input')
   })
 }

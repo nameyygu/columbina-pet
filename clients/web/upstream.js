@@ -21,7 +21,7 @@ function checked(event,status){
   const policy=/content[_ ](?:policy|filter)|safety[_ ](?:policy|filter)|moderation_blocked|prohibited_content|内容安全|违规内容|内容审核|拒绝了请求/i
   if(parts.some(p=>refusal(p)||Array.isArray(p?.content)&&p.content.some(refusal))||
     error&&policy.test([error.code,error.message,error.type,typeof error==='string'?error:''].join(' '))){
-    throw new ModelError('上游拒绝了这次请求。','模型服务未接受输入或回复。请换个话题或更换图片。本次拒绝不会触发本站封禁。',status)
+    throw Object.assign(new ModelError('上游拒绝了这次请求。','模型服务未接受输入或回复。请换个话题或更换图片。本次拒绝不会触发本站封禁。',status),{policy:true})
   }
   if(status===401||status===403)throw new ModelError('模型服务未授权。','请联系站长检查接口凭据和模型权限。',status)
   if(status===429)throw new ModelError('模型服务暂时繁忙。','上游请求频率或额度受限，请稍后再试。',status)

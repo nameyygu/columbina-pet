@@ -217,6 +217,10 @@ public class Main extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==PairPage.SCAN||code==PairPage.PHOTO){
+            if(result==RESULT_OK&&data!=null)PairPage.result(this,code,data);
+            return;
+        }
         if(code==IMPORT_MEMORY || code==EXPORT_MEMORY){
             if(result!=RESULT_OK || data==null || data.getData()==null)return;
             if(memoryBoth==null||memoryBoth!=Intimacy.enabled()){toast("页面或模式已变更，请重新操作");return;}
@@ -328,7 +332,19 @@ public class Main extends Activity {
         }
         status();
     }
+    boolean checkingLan;
     void submit(){
+        if(checkingLan||busy||loadingPhotos!=null)return;
+        if(Lan.connected&&flag("lanAuto")){
+            checkingLan=true;
+            String draftNow=edit.getText().toString();
+            Lan.before(()->{
+                checkingLan=false;
+                if(main==this&&"chat".equals(screen)&&edit!=null&&draftNow.equals(edit.getText().toString()))submitReady();
+            });
+        }else submitReady();
+    }
+    void submitReady(){
         if(busy||loadingPhotos!=null)return;
         String q=stripWhitespace(edit.getText().toString());
         if(!photos.isEmpty()){
@@ -390,7 +406,7 @@ public class Main extends Activity {
     }
     void refresh(){
         status();if(history==null)return;history.removeAllViews();
-        try(Cursor c=db.rawQuery("select id,kind,body,stamp,face from (select * from entries where kind!='fact' "+(Intimacy.enabled()?"":"AND kind NOT IN ('intimate_me','intimate_her','intimate_photo','intimate_screen','intimate_photoReply','intimate_screenReply') ")+"order by id desc limit "+(limit+1)+") order by id",null)){
+        try(Cursor c=db.rawQuery("select id,kind,body,stamp,face from (select * from entries where kind!='fact' "+(Intimacy.enabled()?"":"AND kind NOT IN ('intimate_me','intimate_her','intimate_photo','intimate_screen','intimate_photoReply','intimate_screenReply') ")+"order by stamp desc,id desc limit "+(limit+1)+") order by stamp,id",null)){
             long prev=0;
             if(c.getCount()>limit){c.moveToFirst();history.addView(button(this,"查看更早消息",0,()->{limit+=40;int h=history.getHeight(),y=scroll.getScrollY();refresh();scroll.post(()->{if(history!=null)scroll.scrollTo(0,history.getHeight()-h+y);});}),-1,-2);}
             while(c.moveToNext()){
@@ -473,6 +489,7 @@ public class Main extends Activity {
     }
     void settings(){
         section("settings","设置");note("哥伦比娅   /   "+BuildConfig.VERSION_NAME);
+        item("局域网同步                                   ›",()->Lan.page(this));
         item("AI 接口与模型                                   ›",this::api);
         item("人设与角色卡                                      ›",new Persona(this));
         item("称呼与关系                                        ›",this::relationship);
@@ -481,7 +498,7 @@ public class Main extends Activity {
         item("桌宠与悬浮窗                                    ›",this::overlay);
         item("主动聊天、天气与提醒                     ›",this::care);
         item("聊天日志与诊断                              ›",this::diagnostics);
-        note("默认在本机保存记忆和聊天记录；登录后可同步长期记忆。配置 AI 后，你选择的服务会收到聊天所需的上下文，包括称呼与关系、相关记忆、近期对话、时间、电量和天气。屏幕观察首次授权后默认保持 30 分钟，期间可跨应用截图，确认发送后才上传。");
+        note("默认在本机保存记忆和聊天记录；账号同步仅同步普通长期记忆；同时启用局域网同步时，其他设备合入的普通记忆也可能同步到云端。配置 AI 后，你选择的服务会收到聊天所需的上下文，包括称呼与关系、相关记忆、近期对话、时间、电量和天气。屏幕观察首次授权后默认保持 30 分钟，期间可跨应用截图，确认发送后才上传。");
         note("诊断记录"+(flag("diagnostics")?"已开启":"已关闭")+"。开启后会在本机保存模型请求和返回的文字，可在「聊天日志与诊断」中管理。");
         item("清空聊天记录",()->confirm("删除两种模式的全部聊天记录和诊断信息？长期记忆会保留。",()->{Review.clear();Scene.clear();db.delete("entries","kind!='fact'",null);prefs.edit().remove("session").apply();toast("已清空对话");}));
         note("返回上一页时，输入框里的更改需要先保存。开关即时生效。");

@@ -45,3 +45,5 @@ tasks.register('stageCompanionArt', Exec) {
     commandLine 'node', new File(shared, 'art.js').absolutePath
 }
 tasks.named('preBuild').configure { dependsOn('stageCompanionArt') }
+
+dependencies { implementation 'com.google.zxing:core:3.5.3' }

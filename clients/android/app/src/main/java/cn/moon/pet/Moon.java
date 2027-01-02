@@ -73,6 +73,7 @@ public class Moon extends Application {
             put(FactStore.PRIVATE.learnKey,get("learn","1"));
         ChatTone.init();
         Diagnostics.init();
+        Lan.mediaSetup();Lan.start();
         if(!flag("welcome")){
             put("welcome","1");put("last",""+System.currentTimeMillis());
             add("her",Conversation.welcome(),-1);

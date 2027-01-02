@@ -3,6 +3,7 @@ import {imageFacts} from './image-facts.js'
 import {bindStageDrag} from './stage-drag.js'
 import {recent,allowed,important} from './plus.js'
 import {pickMemory, downloadMemory, mergeMemory} from './memory.js'
+import {mergeLan} from './lan.js'
 import {openVault} from './vault.js'
 import {openModelSettings} from './models-ui.js'
 const desktop=window.desktop
@@ -108,7 +109,7 @@ function storageStatus(){
   $('#storage').textContent=state.account?'已开启长期记忆同步':'本机存储 · 账号同步未开启'
 }
 function save(){
-  return vault.write(state).catch(error=>{
+  return vault.write(state).then(()=>{desktop.lan('dirty').catch(()=>{})}).catch(error=>{
     const message=error.message.includes('其他窗口')?'其他窗口已更新本机数据，请刷新后重试':'本地保存失败，请检查存储空间'
     $('#storage').textContent=message
     hint(message)
@@ -256,12 +257,12 @@ function selectMessages(m){
     if(!status.configured)return hint('请先配置 AI 或选择保存原文')
     const i=items.indexOf(rows[0])
     const context=items.slice(Math.max(0,i-6),i).concat(rows)
-    async function run(){
+    async function run(retry=false){
       const marker=el('p','','正在整理…')
       modal('AI 总结',marker,button('取消',close))
-      const s=await desktop.summary({rows:context.map(x=>({kind:x.kind,text:x.text,selected:chosen.has(x)})),intimate:!!m.intimate}).catch(()=>'')
+      const s=await desktop.summary({custom:!!state.relation&&state.relation!=="自然相处",retry:retry===true,rows:context.map(x=>({kind:x.kind,text:x.text,selected:chosen.has(x)})),intimate:!!m.intimate}).catch(()=>'')
       if(!marker.isConnected||!dialog.open||!rows.every(x=>state.history.includes(x)))return
-      editFact(null,s||raw,area,run)
+      editFact(null,s||raw,area,()=>run(true))
       if(!s)hint('未生成摘要，已显示原文')
     }
     confirmAction('总结选中消息？','将选中消息及此前 '+(context.length-rows.length)+' 条同区文字发给当前 AI，每条最多 1500 字，不发送图片。',run)
@@ -301,6 +302,42 @@ function exportChat(){
   const txt=state.history.filter(m=>!m.intimate||state.intimate).map(m=>[new Date(m.ts).toLocaleString(),{her:'哥伦比娅',me:'我',error:'提示'}[m.kind],m.text,m.detail,m.debug?JSON.stringify(m.debug):''].filter(Boolean).join('\n')).join('\n')
   desktop.exportText(txt).then(ok=>{if(ok)hint('我们聊过的话，都收在你选的文件里了。')}).catch(()=>hint('导出失败，请检查保存位置'))
 }
+async function lanPage(op='status'){
+ const s=await desktop.lan(op)
+ const refreshLan=()=>lanPage()
+ const qr=el('canvas')
+ if(s.matrix){
+   const n=s.matrix.length
+   qr.width=qr.height=(n+8)*6
+   const c=qr.getContext('2d')
+   c.fillStyle='white';c.fillRect(0,0,qr.width,qr.height);c.fillStyle='black'
+   s.matrix.forEach((row,y)=>row.forEach((v,x)=>{if(v)c.fillRect((x+4)*6,(y+4)*6,6,6)}))
+ }
+ const summary=el('p','',s.status+' · '+(s.lastSync?'最近交换 '+new Date(s.lastSync).toLocaleTimeString():'尚未交换'))
+ qr.style.cssText='display:block;max-width:90%;height:auto;margin:10px auto;image-rendering:pixelated'
+ const add=()=>lanPage('show')
+ modal('局域网同步',summary,
+  el('p','','只配对自己的设备。双向合并普通和亲密聊天、记忆及图片摘要，删除也同步。不传原图。'),
+  ...(s.enabled?[
+    ...(s.matrix?[qr,el('p','','用手机「局域网同步 → 扫一扫」。每台设备单独生成，10 分钟有效，请勿分享。'),
+     ...(op==='advanced'?[el('p','','内网地址：'+s.addresses.join(' / ')),el('p','',s.code.match(/.{4}/g).join(' '))]:[]),
+     button('收起',refreshLan)]:[button('添加设备 · 显示二维码',add,'primary')]),
+    ...s.peers.map(x=>button('手机 '+x.id+(x.online?' · 已连接':' · 等待连接')+'    解除',()=>confirmAction('解除这台设备？','本机记录保留。',()=>lanPage('remove:'+x.id)))),
+    toggle('自动同步（双方开启生效）',s.auto,v=>lanPage(v?'auto':'hand')),
+    button(s.manual?'已请求同步':'立即同步',()=>lanPage('now')),
+    button('高级设置 · 手动配对',()=>lanPage('advanced')),button('暂停同步',()=>lanPage('pause')),
+    ...(s.peers.length>=6?[el('p','','已达 6 台上限，请先解除一台。')]:[])
+  ]:[button(s.paired?'恢复同步':'开启并显示二维码',async()=>{await desktop.lan('enable');await add()},'primary')]),
+  button('刷新状态',refreshLan),
+  ...(s.paired?[button('解除全部配对',()=>confirmAction('使全部配对码失效？','聊天和记忆保留。',()=>lanPage('forget')),'danger')]:[]))
+ const dialog=document.querySelector('dialog')
+ if(s.matrix)setTimeout(()=>{if(qr.isConnected&&dialog.open)refreshLan()},600000)
+ const timer=setInterval(async()=>{
+  if(!summary.isConnected||!dialog.open){clearInterval(timer);return}
+  const now=await desktop.lan('status')
+  if(summary.isConnected&&(JSON.stringify(now.peers)!==JSON.stringify(s.peers)||now.lastSync!==s.lastSync&&!s.matrix))refreshLan()
+ },2500)
+}
 function more(){
   if(busy)return hint('等我把这句话说完，好吗？')
   modal('聊天记录',button('导出聊天日志',()=>confirmAction('导出明文 TXT？','文件里会有我们的私聊和已记录的诊断信息，是明文。要给别人看，先过一眼，好吗？',exportChat)),
@@ -311,6 +348,13 @@ function more(){
 }
 async function prefs(){
   const options=await desktop.options()
+  function pin(label,key){
+    const row=toggle(label,options[key],async value=>{
+      try{row.querySelector('input').checked=await desktop.setTop({key,value})}
+      catch{row.querySelector('input').checked=!value;hint('置顶设置未保存')}
+    })
+    return row
+  }
   const login=toggle('开机自启动（登录 Windows 后显示桌宠）',options.login,async checked=>{
     const current=await desktop.setLogin(checked)
     login.querySelector('input').checked=current.login
@@ -338,16 +382,16 @@ async function prefs(){
     if(++taps===5){taps=0;switchMode()}
   }
   control.placeholder='例如，叫我小月，我们是好朋友'
-  modal('设置',el('p','','哥伦比娅 · Windows '+status.version),login,shortcutLabel,...(options.shortcutActive?[]:[el('p','warnText','当前快捷键被占用，可换一个或在桌宠右键菜单中选择「分享屏幕」。')]),rel,button('保存称呼',async()=>{state.relation=control.value.trim();await save();close();hint(state.relation?'好，以后就照你说的称呼你。':'好，那就先随意一点。')},'primary'),
-    button('AI 接口与模型',modelSettings),
+  modal('设置',el('p','','哥伦比娅 · Windows '+status.version),pin('悬浮窗置顶（桌宠和快捷聊天）','floatTop'),pin('主聊天窗口置顶','chatTop'),login,shortcutLabel,...(options.shortcutActive?[]:[el('p','warnText','当前快捷键被占用，可换一个或在桌宠右键菜单中选择「分享屏幕」。')]),rel,button('保存称呼',async()=>{state.relation=control.value.trim();await save();close();hint(state.relation?'好，以后就照你说的称呼你。':'好，那就先随意一点。')},'primary'),
+    button('AI 接口与模型',modelSettings),button('局域网同步',()=>lanPage()),
     button('人设与角色卡',cardEditor),
     toggle('记住近期看图对话 · 保留图片问答和笔记',state.vision,v=>{state.vision=v;save()}),button('收起到桌宠',()=>{close();desktop.petMode()}),button('陪伴、天气与提醒',care),button('长期记忆',memory),button('聊天记录与诊断',more),
     button('账号与同步',accountSettings),
     el('p','',status.configured?'和我用 AI 聊天时，你选的接口会收到聊天所需的上下文，包括称呼、相关记忆和近期对话。给我看图时，也会发去这次的图片和问题。分享屏幕时还可以附上我的参考图。':'现在我用本地回复陪你说说话。接上 AI 后，我也能看你发来的图片，留意你提过的喜好。'),
-    el('p','','我们的聊天和记忆，都加密收在你这个 Windows 账号的应用数据目录里。'),
+    el('p','','本机记录加密保存。账号同步仅同步普通长期记忆；同时启用局域网同步时，其他设备合入的普通记忆也可能同步到云端。'),
     button('清除聊天、记忆和陪伴设置',()=>confirmAction('清除本机聊天、记忆和陪伴设置？','此操作无法撤销。',async()=>{
       if(busy)return hint('我还在回你。先点一下「停止」，好吗？')
-      scene=null;state=empty();await save();location.reload()
+      await desktop.lan('forget');await vault.write(null,'preLan');scene=null;state=empty();await save();location.reload()
     }),'danger'))
 }
 function care(){
@@ -526,7 +570,15 @@ function resize(){
   if(input.value)input.style.height=Math.min(input.scrollHeight,110)+'px'
   $('#count').textContent=input.value.length>3500?input.value.length+'/4000':''
 }
+let checkingLan=false
 async function send(auto=false,face=-1,cue=""){
+  if(checkingLan)return
+  if(!auto&&!busy&&state){
+    checkingLan=true
+    const draft=input.value
+    try{await desktop.lan('before')}catch{}finally{checkingLan=false}
+    if(input.value!==draft)return
+  }
   if(!state||status.blocked||busy||loading)return
   const plain=!auto&&face===-1
   const text=auto?'':plain?input.value.trim():'[表情 · '+faces[face]+']'
@@ -551,20 +603,20 @@ async function send(auto=false,face=-1,cue=""){
   let timer,timedOut=false,problem='图片处理失败，请换一张图片。',detail
   refresh()
   const label=batch.length===1?'[图片] ':'['+batch.length+' 张图片] '
-  const outgoing=auto?null:message(picture?(label+text).trim():text,'me',{face,skip:picture,pair,intimate})
+  const outgoing=auto?null:message(picture?(label+text).trim():text,'me',{face,skip:picture,pair,intimate,syncKind:picture?(batch[0]?.screen?"screen":"photo"):undefined})
   if(outgoing)state.history.push(outgoing)
   if(!auto)state.waiting=false
   if(!auto)state.last=start
   try{
     render()
-    const kind=!picture?'text':batch[0].screen?'screen':batch.length>1?'album':'photo'
+    const kind=!picture?'text':batch[0]?.screen?'screen':batch.length>1?'album':'photo'
     const bubble=draw(message(picture?'给我一点时间，好吗？':thinkingLine(kind)))
     log.scrollTop=log.scrollHeight
     timer=setTimeout(()=>{timedOut=true;controller.abort()},30000)
     const images=picture?await encodeImages(batch,signal,n=>{
       $('#status').textContent=batch.length>1?'把图排好 · '+n+'/'+batch.length:'等图片过来…'
     }):[]
-    const body={text,images,screen:picture&&batch[0].screen,intimate,learn,relation,auto,weather,history:picture&&!state.vision?[]:history,facts,persona:state.persona,vision:state.vision,cue,scene:intimate&&!picture&&scene&&Date.now()-scene.time<900000?scene.value:undefined}
+    const body={text,images,screen:picture&&batch[0]?.screen,intimate,learn,relation,auto,weather,history:picture&&!state.vision?[]:history,facts,persona:state.persona,vision:state.vision,cue,scene:intimate&&!picture&&scene&&Date.now()-scene.time<900000?scene.value:undefined}
     problem='消息未能保存。'
     await abortable(save(),signal)
     clearTimeout(timer)
@@ -585,7 +637,7 @@ async function send(auto=false,face=-1,cue=""){
     if(auto&&(input.value||photos.length||dialog.open||Date.now()-start>120000||!await desktop.awake()))return
     if(intimate&&!picture)scene=done.scene?{value:done.scene,time:Date.now()}:null
     const debug=state.debug&&!intimate?{称呼:relation,相关记忆:picture?[]:facts,历史条数:body.history.length,图片数:images.length,耗时毫秒:Date.now()-start}:undefined
-    state.history.push(message(done.reply,'her',{face:faces.indexOf(done.face),skip:picture,pair,note:done.note,debug,intimate}))
+    state.history.push(message(done.reply,'her',{face:faces.indexOf(done.face),skip:picture,pair,syncKind:picture?(batch[0]?.screen?"screenReply":"photoReply"):undefined,note:done.note,debug,intimate}))
     const commit=async note=>{
       if(!note||!state.history.includes(outgoing)||!!state.intimate!==intimate||!state[intimate?'learnExtra':'learn']||state[area].some(m=>m.text===note))return
       state[area].push({text:note,pin:false})
@@ -594,8 +646,8 @@ async function send(auto=false,face=-1,cue=""){
     }
     if(learn&&done.memory)await commit(done.memory)
     else if(learn&&status.configured&&!done.storyUsed&&important(text)){
-      const rows=state.history.filter(x=>!!x.intimate===intimate&&!x.skip&&x.kind!=='error').slice(-9)
-      desktop.summary({intimate,rows:rows.map(x=>({text:x.text,kind:x.kind,selected:x===outgoing}))}).then(s=>{
+      const rows=state.history.filter(x=>!!x.intimate===intimate&&!x.skip&&x.kind!=='error').slice(-9).filter(x=>x.kind!=='me'||allowed(x.text))
+      desktop.summary({intimate,auto:true,custom:relation!=="自然相处",rows:rows.map(x=>({text:x.text,kind:x.kind,selected:x===outgoing||x===rows[rows.length-1]}))}).then(s=>{
         if(rows.every(x=>state.history.includes(x)))return commit(s)
       }).catch(()=>{})
     }
@@ -635,6 +687,27 @@ async function init(){
   }
   showAccount=browserAccount(()=>state,save,storageStatus)
   storageStatus()
+  desktop.onLan(async({id,rows})=>{
+    let reply=null
+    try{
+      if(busy||loading||!state)return
+      const before=JSON.stringify(state),copy=JSON.parse(before)
+      const out=await mergeLan(copy,rows)
+      if(!state.lanIndex)await vault.write({...state,account:undefined},'preLan')
+      if(busy||loading||before!==JSON.stringify(state))return
+      if(JSON.stringify(copy)!==before){
+        // Keep existing message identities used by open menus.
+        for(const area of ['history','memory','extra']){
+          const original=new Map(state[area].filter(m=>m.lid).map(m=>[m.lid,m]))
+          state[area]=copy[area].map(m=>original.has(m.lid)?Object.assign(original.get(m.lid),m):m)
+        }
+        state.lanIndex=copy.lanIndex
+        await save()
+        render()
+      }
+      reply=out
+    }finally{await desktop.lanResult(id,reply)}
+  })
   $('#memory').onclick=memory
   $('#prefs').onclick=prefs
   $('#moreBtn').onclick=more

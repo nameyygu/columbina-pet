@@ -8,8 +8,8 @@ $dir="build/offline/$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path $dir|Out-Null
 $cp="$dir/tests$([IO.Path]::PathSeparator)$JsonJar$([IO.Path]::PathSeparator)$AndroidJar"
 function run($exe,[string[]]$params){ & $exe @params; if($LASTEXITCODE){throw "$exe failed: $LASTEXITCODE"} }
-$prod=@('ImageFacts','FactStore','MemoryArchive','MemoryRules','Care','Plus','ChatTone','SearchSettings','NativeSearch','ApiFormat','Vision')
-$tests=@('ImageFactsCheck','CareCheck','MemoryCheck','FactCheck','PromiseCheck','NativeCheck','ToneCheck','Check','VisionCheck')
+$prod=@('Failover','ImageFacts','FactStore','MemoryArchive','MemoryRules','Care','Plus','ChatTone','SearchSettings','NativeSearch','ApiFormat','Vision')
+$tests=@('RouteCheck','ImageFactsCheck','CareCheck','MemoryCheck','FactCheck','PromiseCheck','NativeCheck','ToneCheck','Check','VisionCheck')
 if(Test-Path "$j/Intimacy.java"){$prod+='Intimacy';$tests+='IntimacyCheck'}
 if(Test-Path "$j/Scene.java"){$prod+='Scene';$tests+='SceneCheck'}
 'package cn.moon.pet; final class BuildConfig {static final String VERSION_NAME="offline";}' | Set-Content "$dir/BuildConfig.java"

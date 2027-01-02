@@ -24,10 +24,10 @@ let shortcutActive=false
 const passKeys=['Ctrl+Shift+F9','Ctrl+Alt+F10']
 let passThrough=false,passKey
 let watcher
-let prefs = {size:220,visible:true,walk:false,shortcut:shortcuts[0]}
+let prefs = {floatTop:true,chatTop:false,size:220,visible:true,walk:false,shortcut:shortcuts[0]}
 const loginOptions={path:process.execPath,args:[]}
 function desktopSettings(){
-  return {login:app.getLoginItemSettings(loginOptions).openAtLogin,shortcut:prefs.shortcut,shortcutActive,shortcuts}
+  return {floatTop:prefs.floatTop,chatTop:prefs.chatTop,login:app.getLoginItemSettings(loginOptions).openAtLogin,shortcut:prefs.shortcut,shortcutActive,shortcuts}
 }
 function setLogin(value){
   app.setLoginItemSettings({...loginOptions,openAtLogin:value===true})
@@ -63,9 +63,9 @@ function readSettings(){
   }
   if (fs.existsSync(file('model.bin'))) cfg = JSON.parse(safeStorage.decryptString(fs.readFileSync(file('model.bin'))))
 }
-function cleanConfig(){
-  const {key,session,...fields}=cfg
-  return {...fields,hasKey:!!key}
+function cleanConfig(c=cfg){
+  const {key,session,backup,...fields}=c
+  return {...fields,hasKey:!!key,backup:backup?cleanConfig(backup):null}
 }
 let fullBounds=null
 let fullscreen=false,restoreTimer
@@ -83,8 +83,8 @@ function showPet(){
     savePet()
   }
   pet.showInactive()
-  pet.setAlwaysOnTop(true,'screen-saver')
-  pet.moveTop()
+  pet.setAlwaysOnTop(prefs.floatTop,'screen-saver')
+  if(prefs.floatTop)pet.moveTop()
 }
 function restoreAfterSwitch(){
   clearTimeout(restoreTimer)
@@ -117,7 +117,7 @@ function watchFullscreen(){
 function showChat(){
   if(fullBounds){
     chat.setMinimumSize(620,500)
-    chat.setAlwaysOnTop(false)
+    chat.setAlwaysOnTop(prefs.chatTop)
     chat.setBounds(fullBounds)
     fullBounds=null
     chat.webContents.send('window-mode',false)
@@ -141,12 +141,12 @@ function quickChat(activate=true){
   chat.setBounds({x,y,width,height})
   chat.webContents.send('window-mode',true)
   if(activate){
-    chat.setAlwaysOnTop(true)
+    chat.setAlwaysOnTop(prefs.floatTop)
     chat.show();chat.focus();chat.webContents.send('focus-input')
   }else{
     showPet()
     chat.showInactive()
-    chat.setAlwaysOnTop(true,'screen-saver')
+    chat.setAlwaysOnTop(prefs.floatTop,'screen-saver')
     chat.moveTop()
     chat.setFocusable(true)
   }
@@ -192,6 +192,15 @@ function setPassThrough(enabled){
   const restore=passKey?'按 '+passKey:'右键托盘'
   tray.setToolTip(enabled?'哥伦比娅 · 鼠标已穿透，'+restore+' 恢复互动':'哥伦比娅 · 双击来找我聊天，右键打开菜单')
 }
+function setTop(key,value){
+  if(!['floatTop','chatTop'].includes(key)||typeof value!=='boolean')throw Error('pin')
+  const prior=prefs[key]
+  prefs[key]=value
+  try{savePet()}catch(e){prefs[key]=prior;throw e}
+  pet.setAlwaysOnTop(prefs.floatTop)
+  chat.setAlwaysOnTop(fullBounds?prefs.floatTop:prefs.chatTop)
+  return prefs[key]
+}
 function menu(){
   return Menu.buildFromTemplate([
     {label:'打开聊天',click:showChat},
@@ -208,6 +217,8 @@ function menu(){
       move(area.x+area.width-prefs.size-30,area.y+area.height-prefs.size-82)
       savePet();showPet()
     }},
+    {label:'悬浮窗置顶（桌宠和快捷聊天）',type:'checkbox',checked:prefs.floatTop,click:item=>setTop('floatTop',item.checked)},
+    {label:'主聊天窗口置顶',type:'checkbox',checked:prefs.chatTop,click:item=>setTop('chatTop',item.checked)},
     {label:'桌宠大小',submenu:[160,220,300].map((s,i)=>({label:['小','中','大'][i],type:'radio',checked:prefs.size===s,
       click:()=>{move(prefs.x,prefs.y,s);savePet()}}))},
     {label:'在桌面走动',type:'checkbox',checked:prefs.walk,click:item=>{prefs.walk=item.checked;savePet()}},
@@ -230,7 +241,8 @@ function createWindows(){
     icon:path.join(pub,'assets/moon.png'),backgroundColor:'#101522',show:false})
   if(![160,220,300].includes(prefs.size)) prefs.size=220
   pet = secureWindow({...position(prefs.x,prefs.y),transparent:true,frame:false,hasShadow:false,
-    resizable:false,focusable:false,skipTaskbar:true,alwaysOnTop:true,show:false,fullscreenable:false})
+    resizable:false,focusable:false,skipTaskbar:true,alwaysOnTop:prefs.floatTop,show:false,fullscreenable:false})
+  chat.setAlwaysOnTop(prefs.chatTop)
   chat.on('close',e=>{if(!quitting){e.preventDefault();chat.hide();showPet()}})
   chat.on('minimize',showPet)
   pet.once('ready-to-show',()=>{
@@ -264,6 +276,91 @@ function createWindows(){
     move(target.x,target.y)
   },160).unref()
 }
+const lan=require('./lan.cjs')
+let change=0
+let host,link={},pendingSync,manual=false,lastSync=0
+const cryptoLan=require('node:crypto')
+const label=k=>cryptoLan.createHash('sha256').update(k).digest('hex').slice(0,8)
+const seen=new Map(),requests=new Set()
+const paired=()=>[...new Set([link.code,...(link.peers||[])].filter(Boolean))]
+const validInvite=()=>link.expires>Date.now()?link.invite:null
+function persistLink(next){
+ atomicWrite('lan.bin',safeStorage.encryptString(JSON.stringify(next)))
+ link=next
+}
+function launchSync(){
+ seen.clear();requests.clear()
+ host?.close();host=null;manual=false;lastSync=0
+ if(!link.enabled)return
+ const current=host=lan.host(()=>[...paired(),validInvite()].filter(Boolean).map(k=>Buffer.from(k,'hex')),async(req,session)=>{
+  if(current!==host||locked||chat.isDestroyed())return {wait:true}
+  const code=session.key.toString('hex')
+  if(code===validInvite()){
+   if(!req.hello)return {wait:true}
+   persistLink({...link,peers:[...(link.peers||[]),code],invite:null,expires:0})
+  }
+  if(!paired().includes(code))return {wait:true}
+  seen.set(code,Date.now())
+  const manual=requests.has(code)
+  if(req.hello)return {go:manual||!!req.manual||!!(link.auto&&req.auto&&(req.dirty||session.change!==change)),manual,auto:!!link.auto}
+  const snapshot=change, inventory=req.inventory===true
+  if(!Array.isArray(req.rows)||pendingSync||!(manual||req.manual||link.auto&&req.auto))return {wait:true}
+  const id=require('node:crypto').randomUUID()
+  const reply=await new Promise(resolve=>{
+   const timer=setTimeout(()=>{if(pendingSync?.id===id){pendingSync=null;resolve(null)}},15000)
+   pendingSync={id,finish:rows=>{clearTimeout(timer);pendingSync=null;resolve(rows)}}
+   chat.webContents.send('lan-merge',{id,rows:req.rows})
+  })
+  if(!reply||current!==host)return {wait:true}
+  if(inventory){
+   const remote=new Map(req.versions)
+   session.known=remote
+   return {versions:reply.map(x=>[x.id,x.v])}
+  }
+  const known=session.known||new Map()
+  for(const x of req.rows)known.set(x.id,x.v)
+  const rows=reply.filter(x=>known.get(x.id)!==x.v)
+  session.known=new Map(reply.map(x=>[x.id,x.v]))
+  session.change=snapshot;requests.delete(code);lastSync=Date.now()
+  return {rows}
+ })
+}
+function manageSync(op){
+ if(op==='dirty'){change++;return}
+ if(op==='before'){
+  if(!host||!link.auto||host.status()!=='已连接')return
+  change++
+  const old=lastSync
+  return new Promise(done=>{
+   let count=0
+   const timer=setInterval(()=>{if(++count>=12||lastSync!==old){clearInterval(timer);done()}},100)
+  })
+ }
+ if(op==='now')for(const k of paired())requests.add(k)
+ if(typeof op==='string'&&op.startsWith('remove:')){
+  const keep=paired().filter(k=>label(k)!==op.slice(7))
+  persistLink({...link,code:null,peers:keep});launchSync()
+ }
+ if(['enable','pause','forget','auto','hand'].includes(op)){
+  const next=op==='forget'?{}:{...link}
+  if(op==='enable'){next.auto=link.auto??true;next.enabled=true}
+  if(op==='pause'){next.enabled=false;next.invite=null}
+  if(op==='auto'||op==='hand')next.auto=op==='auto'
+  persistLink(next);launchSync()
+ }
+ const addresses=lan.ips().map(x=>x.address)
+ let matrix,code=''
+ if((op==='show'||op==='advanced')&&host&&paired().length<6){
+  if(!validInvite())persistLink({...link,invite:cryptoLan.randomBytes(16).toString('hex'),expires:Date.now()+600000})
+  code=validInvite()
+  const QR=require('./qr'),q=new QR(0,1)
+  q.addData(['MOON2','PC',code,addresses.slice(0,6).join(',')].join('|'));q.make();matrix=q.modules
+ }
+ return {matrix,code,addresses,enabled:!!host,paired:paired().length>0,auto:!!link.auto,
+  peers:paired().map(k=>({id:label(k),online:Date.now()-(seen.get(k)||0)<15000})),
+  status:host?.status()||'已关闭',lastSync,manual:requests.size>0}
+}
+
 function bind(name,windowType,handler){
   ipcMain.handle(name,(event,...args)=>{
     const win=windowType==='pet'?pet:chat
@@ -299,7 +396,7 @@ function handlers(){
     welcome:pick(lines.welcome),touch:lines.touch,reminders:lines.reminders}))
   bind('config','chat',()=>({current:cleanConfig(),providers}))
   bind('save-config','chat',input=>{
-    try{saveAI(model.settings(input,cfg));return {ok:true}}catch(e){return {error:e.message}}
+    try{saveAI(model.routes(input,cfg));return {ok:true}}catch(e){return {error:e.message}}
   })
   bind('disconnect','chat',()=>{saveAI(model.defaults());return true})
   bind('new-session','chat',()=>{if(cfg.key)saveAI({...cfg,session:model.sessionId()})})
@@ -307,7 +404,7 @@ function handlers(){
     if(probe)return {error:'连接测试进行中'}
     probe=new AbortController()
     try{
-      const c=model.settings(input,cfg)
+      const c=model.settings(input,input.probeBackup?(cfg.backup||model.defaults()):cfg)
       c.session=model.sessionId()
       const images=image?['data:image/png;base64,'+fs.readFileSync(path.join(pub,'assets/moon.png')).toString('base64')]:[]
       await model.request(c,'请简短回答。',image?'图片上有什么？':'请回复 OK。',images,AbortSignal.any([probe.signal,AbortSignal.timeout(65000)]))
@@ -325,13 +422,14 @@ function handlers(){
       return {error:error.error,detail:error.detail.replace(/请联系站长|联系站长/g,'请').replace('本次拒绝不会触发本站封禁。','')}
     }finally{active=null}
   })
-  bind('summary','chat',async ({rows,intimate})=>{
+  bind('summary','chat',async ({rows,intimate,custom,auto,retry})=>{
     if(!cfg.key||!Array.isArray(rows)||!rows.length||rows.length>30)return ''
     try{
-      return await model.summarize(cfg,rows,intimate===true,AbortSignal.timeout(65000))
+      return await model.summarize(cfg,rows,intimate===true,AbortSignal.timeout(65000),{custom,auto,retry})
     }catch{return ''}
   })
   bind('stop','chat',()=>active?.abort())
+  bind('set-top','chat',data=>setTop(data.key,data.value))
   bind('pet-mode','chat',petMode)
   bind('capture','chat',capture)
   bind('hide-chat','chat',()=>chat.hide())
@@ -390,8 +488,12 @@ async function start(){
   powerMonitor.on('unlock-screen',()=>{locked=false;restoreAfterSwitch()})
   powerMonitor.on('resume',restoreAfterSwitch)
   handlers()
+  bind('lan','chat',manageSync)
+  bind('lan-result','chat',(id,rows)=>{if(pendingSync?.id===id)pendingSync.finish(rows)})
+  try{if(fs.existsSync(file('lan.bin')))link=JSON.parse(safeStorage.decryptString(fs.readFileSync(file('lan.bin'))))}catch{}
   createWindows()
   watchFullscreen()
+  launchSync()
   if(!shortcuts.includes(prefs.shortcut))prefs.shortcut=shortcuts[0]
   shortcutActive=registerCapture(prefs.shortcut)
   passKey=passKeys.find(key=>globalShortcut.register(key,()=>setPassThrough(!passThrough)))

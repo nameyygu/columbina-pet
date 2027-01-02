@@ -23,6 +23,34 @@ class Brain {
             details="HTTP "+status+(requestId.isEmpty()?"":"\nRequest ID: "+requestId)+"\n\n"+detail;
         }
     }
+    static final Failover routes=new Failover(android.os.SystemClock::elapsedRealtime);
+    static JSONObject routed(URL url,Body body,String key,Diagnostics trace)throws Exception{
+        Failover.Attempt<JSONObject> primary=()->trace==null?http(url,body,key):NativeSearch.exchange(url,body,key,trace);
+        Map<String,?> saved=prefs.getAll();
+        boolean preferB="1".equals(saved.get("preferB")), auto="1".equals(saved.get("autoBackup"));
+        if(!preferB&&!auto)return primary.call();
+        String address=(String)saved.get("backupUrl"),cipher=(String)saved.get("backupToken");
+        if(address==null||address.isEmpty()||cipher==null||cipher.isEmpty()){
+            if(preferB)throw new java.io.IOException("线路 B 配置不完整");
+            return primary.call();
+        }
+        return routes.select(preferB,auto,primary,()->{
+            String id=(String)saved.get("backupModel");
+            String vision=(String)saved.get("backupVision");
+            if(body.targets.length>0&&vision!=null&&!vision.isEmpty())id=vision;
+            URL spare=body.format.endpoint(address,id,"1".equals(saved.get("exact")));
+            String secret=crypt(cipher,false);
+            if(trace!=null)trace.field("实际路线","线路 B · "+id);
+            // Only the model field changes. Keep the original encoded image buffers.
+            boolean swap=body.json.has("model");
+            try{
+                if(swap){body.json.put("model",id);body.prepare();}
+                return http(spare,body,secret,null,false);
+            }finally{
+                if(swap){body.json.put("model",body.model);body.prepare();}
+            }
+        },e->e instanceof HttpFailure h?Failover.transientStatus(h.status,h.refusal):Failover.network(e));
+    }
     static boolean ready(){return !get("url","").isEmpty()&&!get("model","").isEmpty();}
     static URL endpoint(String raw)throws Exception{
         return ApiFormat.CHAT.endpoint(raw,"",false);
@@ -243,6 +271,7 @@ class Brain {
         send(text,frames(image),auto,false);
     }
     static boolean send(String text,Bitmap[] images,boolean auto,boolean photo){
+        String pair=images.length>0?UUID.randomUUID().toString():"";
         boolean picture=images.length>0;
         if(pending!=null&&(auto||picture)){toast("请等上一句说完");return false;}
         if(busy){toast("等她说完这一句吧");return false;}
@@ -256,8 +285,8 @@ class Brain {
         if(!auto){
             put("last",""+System.currentTimeMillis());put("waiting","0");
             if(!picture)add(Intimacy.kind("me",Intimacy.enabled()),text,-1);
-            else if(photo)add(Intimacy.kind("photo",Intimacy.enabled()),stripWhitespace((images.length==1?"[图片] ":"["+images.length+" 张图片] ")+text),-1);
-            else add(Intimacy.kind("screen",Intimacy.enabled()),stripWhitespace("[屏幕截图] "+Capture.userNote(text)),-1);
+            else if(photo)Lan.link(add(Intimacy.kind("photo",Intimacy.enabled()),stripWhitespace((images.length==1?"[图片] ":"["+images.length+" 张图片] ")+text),-1),pair);
+            else Lan.link(add(Intimacy.kind("screen",Intimacy.enabled()),stripWhitespace("[屏幕截图] "+Capture.userNote(text)),-1),pair);
             if(!picture&&Voice.explicit(text))remember(FactStore.text(),MemoryRules.direct(text));
         }
         if(ready()&&!auto&&!picture){
@@ -269,10 +298,11 @@ class Brain {
             else {ui.postDelayed(pending,950);refresh();}
             return true;
         }
-        refresh();dispatch(text,images,auto,photo);
+        refresh();dispatch(text,images,auto,photo,pair);
         return true;
     }
-    static void dispatch(String text,Bitmap[] images,boolean auto,boolean photo){
+    static void dispatch(String text,Bitmap[] images,boolean auto,boolean photo){dispatch(text,images,auto,photo,"");}
+    static void dispatch(String text,Bitmap[] images,boolean auto,boolean photo,String pair){
         boolean picture=images.length>0;
         final PetService owner=auto?pet:null;
         if(!ready()){
@@ -298,11 +328,11 @@ class Brain {
                 key=crypt(token,false);
                 trace.request(url,payload,images,key);
                 JSONObject response;
-                try{response=NativeSearch.exchange(url,payload,key,trace);}
+                try{response=routed(url,payload,key,trace);}
                 catch(HttpFailure e){
                     if(!payload.omitUnsupportedDetail(e))throw e;
                     trace.field("重试原因","接口不接受 detail，移除所有图片的 detail 后再发");
-                    response=NativeSearch.exchange(url,payload,key,trace);
+                    response=routed(url,payload,key,trace);
                 }
                 String content=payload.format.reply(response);
                 trace.field("模型正文（处理前）",Diagnostics.redact(content,key));
@@ -324,7 +354,7 @@ class Brain {
                     if(auto){owner.completeCare(text,result[0],trace);return;}
                     busy=false;
                     if(canLearn&&store.extract(text,trace.storyUsed,Voice.explicit(text))){
-                        String note=MemoryRules.clean(result[1]);
+                        String note=MemoryRules.named(result[1],Memo.custom());
                         if(!note.isEmpty())remember(store,note);
                         else if(MemoryRules.important(text)&&FactStore.safe(text)&&address.equals(get("url",""))&&token.equals(get("token","")))
                             Memo.recover(store,result[0]);
@@ -335,7 +365,7 @@ class Brain {
                     }
                     else{
                         long id=add(Intimacy.kind(photo?"photoReply":"screenReply",privateTurn),result[0],-1);
-                        ChatTone.remember(id,result,parts);Review.store(ticket,id,retained);if(!privateTurn)trace.finish(id);refresh();
+                        Lan.link(id,pair);ChatTone.remember(id,result,parts);Review.store(ticket,id,retained);if(!privateTurn)trace.finish(id);refresh();
                         if(privateTurn&&!Intimacy.enabled())return;
                         if(main!=null)main.act(result[0]);
                         if(pet!=null)pet.imageReply(result[0]);

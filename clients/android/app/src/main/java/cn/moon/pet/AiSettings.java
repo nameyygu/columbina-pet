@@ -124,7 +124,9 @@ final class AiSettings {
         return image?p.imageIds:p.chatIds;
     }
     final Main a;
-    final EditText url,model,key,vision;
+    final EditText url,model,key,vision,bUrl,bKey,bModel,bVision;
+    final CheckBox autoBackup,preferB;
+    final TextView checkBackup,checkBackupImage;
     final List<TextView> modelMenus=new ArrayList<>(2);
     final TextView provider,protocol,details,checkText,checkImage,result,showDetails;
     String testDetail;
@@ -138,6 +140,9 @@ final class AiSettings {
         this.a=a;
         if(find(name)==null)name=CUSTOM;
         a.section("api","AI 接口与模型");
+        preferB=option("主线选 B（不勾选为 A）",flag("preferB"));
+        a.note("保存接口后生效。切主线不用交换地址或重填密钥。两条线路共用协议和完整地址选项，原生搜索与会话选项仅用于 A。");
+        a.note("线路 A");
         provider=button(a,"",BLUE,this::choose);
         a.page.addView(provider,-1,d(54));
         details=label(a,"",13,MUTED);
@@ -154,6 +159,18 @@ final class AiSettings {
         checkText=button(a,"测试连接",CARD,()->test(false));
         checkImage=button(a,"测试看图",CARD,()->test(true));
         flex(tests,checkText);gap(tests,8);flex(tests,checkImage);a.page.addView(tests,-1,-2);
+        a.note("线路 B · 可选。选 A 并关闭自动切换，清空 B 地址和密钥后保存可移除 B。");
+        bUrl=a.field("B 线路接口地址",get("backupUrl",""),"https://api.example.com/v1",false);
+        bModel=a.field("B 线路聊天模型",get("backupModel",""),"模型 ID",false);
+        bVision=a.field("B 线路视觉模型",get("backupVision",""),"留空使用B 线路聊天模型",false);
+        bKey=a.field("B 线路 API Key","",get("backupToken","").isEmpty()?"请输入B 线路密钥":"已保存，同一地址留空沿用",false);
+        bKey.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        autoBackup=option("连接异常时自动切换",flag("autoBackup"));
+        a.note("开启后，故障时本次请求（含上下文、记忆或图片）可能发往另一站并重复计费。副线成功后 2 分钟再试所选主线。");
+        checkBackup=button(a,"测试 B 连接",CARD,()->test(false,true));
+        a.page.addView(checkBackup,-1,-2);
+        checkBackupImage=button(a,"测试 B 看图",CARD,()->test(true,true));
+        a.page.addView(checkBackupImage,-1,-2);
         result=label(a,"",13,MUTED);
         result.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         result.setPadding(d(3),d(8),d(3),0);a.page.addView(result,-1,-2);
@@ -179,7 +196,7 @@ final class AiSettings {
         a.note("自定义接口可选择协议并编辑全部字段。仅支持 HTTPS，不带查询参数。直连 opencode.ai 自动发送会话 ID，中转服务需要时请勾选。更换地址后请重新填写密钥。");
         a.item("断开 AI 并清除密钥",()->a.confirm("清除本机接口配置？",()->{
             var edit=prefs.edit();
-            for(String k:new String[]{"token","url","model","vision","provider","protocol","exact","opencode","session"})edit.remove(k);
+            for(String k:new String[]{"backupUrl","backupModel","backupVision","backupToken","autoBackup","preferB","token","url","model","vision","provider","protocol","exact","opencode","session"})edit.remove(k);
             edit.apply();a.chat();
         }));
         url.addTextChangedListener(new TextWatcher(){
@@ -199,7 +216,7 @@ final class AiSettings {
             public void onTextChanged(CharSequence s,int start,int before,int count){}
             public void afterTextChanged(Editable e){changed();}
         };
-        for(EditText field:new EditText[]{model,vision,key})field.addTextChangedListener(resetResult);
+        for(EditText field:new EditText[]{model,vision,key,bUrl,bModel,bVision,bKey})field.addTextChangedListener(resetResult);
         exact.setOnCheckedChangeListener((v,on)->update());
         session.setOnCheckedChangeListener((v,on)->changed());
         update();
@@ -328,22 +345,30 @@ final class AiSettings {
         if(!k.matches("[!-~]*"))return "请检查 API Key 中的空格或特殊字符";
         return null;
     }
-    void test(boolean visual){
+    Config backup(){
+        String address=a.val(bUrl);
+        return new Config(address,modelId(address,a.val(bModel)),modelId(address,a.val(bVision)),format,exact.isChecked(),false);
+    }
+    String savedBackup(String address){
+        return address.equals(get("backupUrl",""))?get("backupToken",""):"";
+    }
+    void test(boolean visual){test(visual,false);}
+    void test(boolean visual,boolean second){
         if(testing)return;
-        Config c=config();
+        Config c=second?backup():config();
         String modelId=c.modelFor(visual);
-        String typed=a.val(key);
+        String typed=a.val(second?bKey:key);
         String problem=validationError(typed,modelId);
         if(problem!=null){toast(problem);return;}
         java.net.URL endpoint;
         try{endpoint=c.protocol.endpoint(c.address,modelId,c.exact);}
         catch(java.io.IOException e){toast(e.getMessage());return;}
-        String stored=typed.isEmpty()?storedToken(c.address):"";
+        String stored=typed.isEmpty()?(second?savedBackup(c.address):storedToken(c.address)):"";
         testDetail=null;showDetails.setVisibility(View.GONE);
         testing=true;
         int snapshot=revision;
         checkText.setEnabled(false);checkImage.setEnabled(false);
-        TextView target=visual?checkImage:checkText;
+        TextView target=second?(visual?checkBackupImage:checkBackup):visual?checkImage:checkText;
         target.setText("测试中…");
         result.setTextColor(MUTED);result.setText("正在测试 "+modelId+"…");
         pool.execute(()->{
@@ -361,7 +386,7 @@ final class AiSettings {
             ui.post(()->{
                 if(a.isDestroyed()||a.isFinishing()||!result.isAttachedToWindow())return;
                 testing=false;
-                target.setText(visual?"测试看图":"测试连接");
+                target.setText(second?(visual?"测试 B 看图":"测试 B 连接"):visual?"测试看图":"测试连接");
                 checkText.setEnabled(true);checkImage.setEnabled(true);
                 if(snapshot!=revision){changed();return;}
                 testDetail=detail;
@@ -388,6 +413,26 @@ final class AiSettings {
             var edit=prefs.edit().putString("provider",name).putString("url",address).putString("model",id)
                 .putString("vision",image).putString("token",token).putString("protocol",c.protocol.name())
                 .putString("exact",c.exact?"1":"0").putString("opencode",c.session?"1":"0");
+            Config spare=backup();
+            String bk=a.val(bKey);
+            if(spare.address.isEmpty()){
+                if(preferB.isChecked()||autoBackup.isChecked()||!bk.isEmpty()){toast("请填写B 线路地址");return;}
+                for(String field:new String[]{"backupUrl","backupToken","backupModel","backupVision","autoBackup"})edit.remove(field);
+            }else{
+                String issue=validationError(bk,spare.chatId);
+                if(issue!=null){toast("B 线路："+issue);return;}
+                try{
+                    format.endpoint(spare.address,spare.chatId,c.exact);
+                    if(!spare.imageId.isEmpty())format.endpoint(spare.address,spare.imageId,c.exact);
+                }catch(java.io.IOException e){toast("B 线路："+e.getMessage());return;}
+                String secret=bk.isEmpty()?savedBackup(spare.address):crypt(bk,true);
+                if(secret.isEmpty()){toast("请输入B 线路接口的密钥");return;}
+                edit.putString("backupUrl",spare.address).putString("backupToken",secret)
+                    .putString("backupModel",spare.chatId).putString("backupVision",spare.imageId)
+                    .putString("autoBackup",autoBackup.isChecked()?"1":"0");
+            }
+            edit.putString("preferB",preferB.isChecked()?"1":"0");
+            Brain.routes.reset();
             if(!same||!k.isEmpty())edit.remove("session");
             edit.apply();
             toast("接口已保存");a.chat();
