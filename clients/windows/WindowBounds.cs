@@ -20,6 +20,8 @@ internal static class WindowBounds {
     [DllImport("user32.dll")] private static extern bool PostThreadMessage(uint thread, uint message, IntPtr w, IntPtr l);
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] private static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
     private delegate bool Visitor(IntPtr window, IntPtr arg);
     [DllImport("user32.dll")] private static extern bool EnumWindows(Visitor visit, IntPtr arg);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
@@ -58,9 +60,27 @@ internal static class WindowBounds {
         const uint foreground = 3;
         var handle = SetWinEventHook(foreground, foreground, IntPtr.Zero, notify, 0, 0, 0);
         uint mainThread = GetCurrentThreadId();
+        int pendingDrag = 0;
+        // Only poll while a mouse gesture is active. A lost pointerup must
+        // not leave the pet stuck in a drag after the game takes capture.
+        Timer release = null;
+        release = new Timer(delegate {
+            int id = Volatile.Read(ref pendingDrag);
+            if (id == 0) return;
+            int primaryButton = GetSystemMetrics(23) == 0 ? 1 : 2;
+            if ((GetAsyncKeyState(primaryButton) & 0x8000) != 0)
+                release.Change(60, Timeout.Infinite);
+            else if (Interlocked.CompareExchange(ref pendingDrag, 0, id) == id)
+                Console.WriteLine("released " + id);
+        }, null, Timeout.Infinite, Timeout.Infinite);
         var lifetime = new Thread(delegate() {
-            // The parent owns the write end. EOF also covers abnormal termination.
-            Console.In.ReadToEnd();
+            string line;
+            while ((line = Console.ReadLine()) != null) {
+                int id;
+                if (!int.TryParse(line, out id)) continue;
+                Interlocked.Exchange(ref pendingDrag, id);
+                release.Change(60, Timeout.Infinite);
+            }
             PostThreadMessage(mainThread, 0x0012, IntPtr.Zero, IntPtr.Zero);
         });
         lifetime.IsBackground = true;

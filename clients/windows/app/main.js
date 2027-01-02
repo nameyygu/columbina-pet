@@ -12,6 +12,7 @@ const {version} = require('./data/version.json')
 const providers = require('./data/providers.json')
 const {describe} = require('./upstream')
 const {selectPicture} = require('./share-picker')
+const {followPetShape} = require('./pet-shape')
 
 protocol.registerSchemesAsPrivileged([{scheme:'moon',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true}}])
 const origin = 'moon://app/'
@@ -20,6 +21,9 @@ let chat,pet,tray,quitting=false,drag,active,probe,locked=false,capturing=false
 let cfg = model.defaults()
 const shortcuts=['Ctrl+Alt+S','Ctrl+Shift+F8','Ctrl+Alt+F9']
 let shortcutActive=false
+const passKeys=['Ctrl+Shift+F9','Ctrl+Alt+F10']
+let passThrough=false,passKey
+let watcher
 let prefs = {size:220,visible:true,walk:false,shortcut:shortcuts[0]}
 const loginOptions={path:process.execPath,args:[]}
 function desktopSettings(){
@@ -87,15 +91,24 @@ function restoreAfterSwitch(){
   restoreTimer=setTimeout(showPet,180)
 }
 function watchFullscreen(){
-  const watcher=spawn(path.join(__dirname,'WindowBounds.exe'),['--watch-fullscreen',String(process.pid)],
+  watcher=spawn(path.join(__dirname,'WindowBounds.exe'),['--watch-fullscreen',String(process.pid)],
     {windowsHide:true,stdio:['pipe','pipe','ignore']})
   const events=createInterface({input:watcher.stdout})
   events.on('line',line=>{
+    if(line.startsWith('released ')){
+      const id=Number(line.slice(9))
+      // Give the normal pointerup IPC priority over the native recovery path.
+      setTimeout(()=>{
+        if(drag?.id===id)endDrag(true)
+      },100)
+      return
+    }
     if(line!=='fullscreen'&&line!=='returned')return
     fullscreen=line==='fullscreen'
     restoreAfterSwitch()
   })
   watcher.on('error',error=>console.warn('全屏窗口通知不可用',error.message))
+  watcher.stdin.on('error',error=>console.warn('鼠标松开通知不可用',error.message))
   app.once('will-quit',()=>{
     clearTimeout(restoreTimer)
     watcher.stdin.end()
@@ -163,6 +176,22 @@ function togglePet(){
   else pet.hide()
   savePet()
 }
+function endDrag(interrupted=false){
+  if(!drag)return
+  const finished=drag
+  drag=null
+  if(interrupted&&!pet.isDestroyed())pet.webContents.send('cancel-drag',finished.id)
+  if(finished.moved)savePet()
+  if(finished.restore)showPet()
+}
+function setPassThrough(enabled){
+  endDrag()
+  passThrough=enabled
+  pet.setIgnoreMouseEvents(enabled)
+  pet.webContents.send('pass-through',enabled)
+  const restore=passKey?'按 '+passKey:'右键托盘'
+  tray.setToolTip(enabled?'哥伦比娅 · 鼠标已穿透，'+restore+' 恢复互动':'哥伦比娅 · 双击来找我聊天，右键打开菜单')
+}
 function menu(){
   return Menu.buildFromTemplate([
     {label:'打开聊天',click:showChat},
@@ -170,7 +199,10 @@ function menu(){
     {label:'换个动作',click:()=>pet.webContents.send('touch')},
     {type:'separator'},
     {label:prefs.visible?'隐藏桌宠':'显示桌宠',click:togglePet},
+    {label:'鼠标穿透'+(passKey?'    '+passKey:''),type:'checkbox',checked:passThrough,
+      click:()=>setPassThrough(!passThrough)},
     {label:'找回桌宠',click:()=>{
+      setPassThrough(false)
       const area=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
       prefs.visible=true
       move(area.x+area.width-prefs.size-30,area.y+area.height-prefs.size-82)
@@ -201,9 +233,12 @@ function createWindows(){
     resizable:false,focusable:false,skipTaskbar:true,alwaysOnTop:true,show:false,fullscreenable:false})
   chat.on('close',e=>{if(!quitting){e.preventDefault();chat.hide();showPet()}})
   chat.on('minimize',showPet)
-  pet.once('ready-to-show',showPet)
+  pet.once('ready-to-show',()=>{
+    showPet()
+    followPetShape(pet)
+  })
   pet.on('hide',()=>{
-    drag=null
+    endDrag(true)
     if(!capturing&&prefs.visible&&!quitting)restoreAfterSwitch()
   })
   pet.on('minimize',restoreAfterSwitch)
@@ -316,25 +351,23 @@ function handlers(){
     if(!result.canceled)await fs.promises.writeFile(result.filePath,(memory?'':'\uFEFF')+text,'utf8')
     return !result.canceled
   })
-  bind('pet-chat','pet',()=>quickChat(!fullscreen))
+  bind('pet-chat','pet',()=>{if(!passThrough&&!drag&&!capturing)quickChat(!fullscreen)})
   bind('full-chat','chat',showChat)
   bind('pet-menu','pet',()=>menu().popup({window:pet}))
   bind('pet-touch','pet',()=>pick(lines.touch[0]))
-  bind('drag-start','pet',(x,y)=>{
-    if(!Number.isFinite(x)||!Number.isFinite(y))return
+  bind('drag-start','pet',(id,x,y,mouse)=>{
+    if(passThrough||locked||capturing||!Number.isFinite(x)||!Number.isFinite(y))return
+    if(!Number.isInteger(id)||id<1||id>0x7fffffff)return
     const b=pet.getBounds()
-    drag={dx:x-b.x,dy:y-b.y}
+    drag={id,dx:x-b.x,dy:y-b.y,restore:drag?.restore}
+    if(mouse&&watcher?.stdin.writable)watcher.stdin.write(id+'\n')
   })
-  bind('drag-move','pet',(x,y)=>{
-    if(!drag||!Number.isFinite(x)||!Number.isFinite(y))return
+  bind('drag-move','pet',(id,x,y)=>{
+    if(!drag||id!==drag.id||!Number.isFinite(x)||!Number.isFinite(y))return
     move(x-drag.dx,y-drag.dy)
+    drag.moved=true
   })
-  bind('drag-end','pet',()=>{
-    const restore=drag?.restore
-    drag=null
-    savePet()
-    if(restore)showPet()
-  })
+  bind('drag-end','pet',id=>{if(drag&&drag.id===id)endDrag()})
 }
 async function start(){
   readSettings()
@@ -347,7 +380,7 @@ async function start(){
     headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://geocoding-api.open-meteo.com https://api.open-meteo.com; object-src 'none'; frame-src 'none'; base-uri 'none'")
     return new Response(response.body,{headers})
   })
-  powerMonitor.on('lock-screen',()=>locked=true)
+  powerMonitor.on('lock-screen',()=>{locked=true;endDrag(true)})
   powerMonitor.on('unlock-screen',()=>{locked=false;restoreAfterSwitch()})
   powerMonitor.on('resume',restoreAfterSwitch)
   handlers()
@@ -355,6 +388,7 @@ async function start(){
   watchFullscreen()
   if(!shortcuts.includes(prefs.shortcut))prefs.shortcut=shortcuts[0]
   shortcutActive=registerCapture(prefs.shortcut)
+  passKey=passKeys.find(key=>globalShortcut.register(key,()=>setPassThrough(!passThrough)))
   app.once('will-quit',()=>globalShortcut.unregisterAll())
 }
 app.setName('哥伦比娅桌宠')

@@ -14,6 +14,7 @@ if(location.href==='moon://app/share.html'){
   contextBridge.exposeInMainWorld('companion',{
     chat:call('pet-chat'),menu:call('pet-menu'),touch:call('pet-touch'),
     start:call('drag-start'),move:call('drag-move'),end:call('drag-end'),
+    onCancelDrag:listen('cancel-drag'),onPassThrough:listen('pass-through'),
     onTouch:listen('touch'),onMotion:listen('motion'),onSpeech:listen('speech')
   })
 }else if(location.href==='moon://app/index.html'){
