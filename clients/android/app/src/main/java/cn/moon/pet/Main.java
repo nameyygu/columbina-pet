@@ -33,7 +33,7 @@ public class Main extends Activity {
     int limit=36;
     boolean pending;
     String screen="chat",draft="";
-    final Runnable clock=new Runnable(){public void run(){status();ui.postDelayed(this,30000);}};
+    final Runnable clock=new Runnable(){public void run(){status();if(accounts!=null)accounts.tick();ui.postDelayed(this,30000);}};
     final Runnable hide=()->{if(bubble!=null)bubble.setVisibility(View.GONE);if(hint!=null)hint.setVisibility(View.VISIBLE);};
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -75,8 +75,10 @@ public class Main extends Activity {
         if(doll!=null&&doll.getParent() instanceof View stage)stage.setVisibility(show?View.VISIBLE:View.GONE);
     }
     public void onNewIntent(Intent intent){super.onNewIntent(intent);if(!screen.equals("chat"))chat();}
+    private AccountSync accounts;
     @Override protected void onResume(){
         super.onResume();main=this;
+        if(accounts==null)accounts=new AccountSync(this);
         if(doll!=null)doll.play("待机呼吸",true);
         if(pending){pending=false;if(Settings.canDrawOverlays(this))enable(true);else toast("未授予悬浮窗权限，仍可在应用内聊天");}
         if(pet!=null)pet.syncOverlay();
@@ -97,6 +99,7 @@ public class Main extends Activity {
         state.putParcelableArrayList("photos",saved);
     }
     @Override public void onDestroy(){
+        if(accounts!=null)accounts.close();
         loadingPhotos=null;photos.clear();
         if(Capture.active!=null)Capture.active.hostGone(this);
         super.onDestroy();
@@ -465,10 +468,11 @@ public class Main extends Activity {
         item("AI 接口与模型                                   ›",this::api);
         item("称呼与关系                                        ›",this::relationship);
         item("长期记忆                                            ›",this::memory);
+        item("账号与同步",()->accounts.show());
         item("桌宠与悬浮窗                                    ›",this::overlay);
         item("主动聊天、天气与提醒                     ›",this::care);
         item("聊天日志与诊断                              ›",this::diagnostics);
-        note("记忆和聊天记录保存在这台手机。配置 AI 后，你选择的服务会收到聊天所需的上下文，包括称呼与关系、相关记忆、近期对话、时间、电量和天气。屏幕观察首次授权后默认保持 30 分钟，期间可跨应用截图，确认发送后才上传。");
+        note("默认在本机保存记忆和聊天记录；登录后可同步长期记忆。配置 AI 后，你选择的服务会收到聊天所需的上下文，包括称呼与关系、相关记忆、近期对话、时间、电量和天气。屏幕观察首次授权后默认保持 30 分钟，期间可跨应用截图，确认发送后才上传。");
         note("诊断记录"+(flag("diagnostics")?"已开启":"已关闭")+"。开启后会在本机保存模型请求和返回的文字，可在「聊天日志与诊断」中管理。");
         item("清空聊天记录",()->confirm("删除全部聊天记录和诊断信息？长期记忆会保留。",()->{Review.clear();Scene.clear();db.delete("entries","kind!='fact'",null);prefs.edit().remove("session").apply();toast("已清空对话");}));
         note("返回上一页时，输入框里的更改需要先保存。开关即时生效。");

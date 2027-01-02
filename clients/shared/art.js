@@ -32,6 +32,10 @@ function stageArt(target, icon, reference) {
 module.exports = {stageArt}
 if (require.main === module) {
   const out = path.join(__dirname, '../android/app/build/generated/companion')
+  const account = path.join(out, 'assets/account')
+  for (const file of ['sync.js','panel.js','project.js']) {
+    copy(path.join(__dirname,'../web/public/account',file),path.join(account,file))
+  }
   require('./content').stageContent(path.join(out,'assets'), process.env.COLUMBINA_CONTENT)
   stageArt(path.join(out, 'assets'), path.join(out, 'res/drawable/moon.png'),
     path.join(out, 'assets/self_identity/参考图/桌宠立绘参考.png'))

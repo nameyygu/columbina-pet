@@ -1,3 +1,4 @@
+import {browserAccount} from './account/browser.js'
 import {bindStageDrag} from './stage-drag.js'
 import {bindRelationship} from './relationship.js'
 import {pickMemory, downloadMemory, mergeMemory} from './memory.js'
@@ -96,11 +97,21 @@ play('待机呼吸',true)
 
 let status,vault,state,faces,limit=36,busy=false,photos=[],loading=false,weather='',controller
 const empty=()=>({history:[],memory:[],learn:true,relation:'',last:Date.now(),waiting:false,interval:120,city:'',custom:'',alerts:{},auto:false,daily:true,debug:true})
+let showAccount
+function accountSettings(){
+  const root=el('div')
+  modal('账号与同步',root)
+  showAccount(root)
+}
+function storageStatus(){
+  $('#storage').textContent=state.account?'已开启长期记忆同步':'本机存储 · 账号同步未开启'
+}
 function save(){
-  return vault.write(state).catch(()=>{
-    $('#storage').textContent='本地保存失败，请检查本机存储空间'
-    hint('保存失败，请先导出聊天记录')
-    throw Error()
+  return vault.write(state).catch(error=>{
+    const message=error.message.includes('其他窗口')?'其他窗口已更新本机数据，请刷新后重试':'本地保存失败，请检查存储空间'
+    $('#storage').textContent=message
+    hint(message)
+    throw error
   })
 }
 function refresh(){
@@ -200,6 +211,7 @@ function editFact(item,initial=''){
   modal(item?'编辑记忆':'添加记忆',wrap,toggle('置顶',pin,v=>pin=v),button('保存记忆',async()=>{
     const text=control.value.trim()
     if(!text)return hint('你说，我记着呢。')
+    if(item&&!state.memory.includes(item))return hint('这条记忆已变更，请重新打开')
     if(item)Object.assign(item,{text,pin})
     else if(!state.memory.some(m=>m.text===text))state.memory.push({text,pin})
     await save();memory();hint('好，我把这件事记下了。')
@@ -260,7 +272,7 @@ async function prefs(){
   bindRelationship(rel,state,save,render,hint,()=>busy)
   control.placeholder='例如，叫我小月，我们是好朋友'
   modal('设置',el('p','','哥伦比娅 · Windows '+status.version),login,shortcutLabel,...(options.shortcutActive?[]:[el('p','warnText','当前快捷键被占用，可换一个或在桌宠右键菜单中选择「分享屏幕」。')]),rel,button('保存称呼',async()=>{state.relation=control.value.trim();await save();close();hint(state.relation?'好，以后就照你说的称呼你。':'好，那就先随意一点。')},'primary'),
-    button('AI 接口与模型',modelSettings),button('收起到桌宠',()=>{close();desktop.petMode()}),button('陪伴、天气与提醒',care),button('长期记忆',memory),button('聊天记录与诊断',more),
+    button('AI 接口与模型',modelSettings),button('收起到桌宠',()=>{close();desktop.petMode()}),button('陪伴、天气与提醒',care),button('长期记忆',memory),button('账号与同步',accountSettings),button('聊天记录与诊断',more),
     el('p','',status.configured?'和我用 AI 聊天时，你选的接口会收到聊天所需的上下文，包括称呼、相关记忆和近期对话。给我看图时，也会发去这次的图片和问题。分享屏幕时还可以附上我的参考图。':'现在我用本地回复陪你说说话。接上 AI 后，我也能看你发来的图片，留意你提过的喜好。'),
     el('p','','我们的聊天和记忆，都加密收在你这个 Windows 账号的应用数据目录里。'),
     button('清除聊天、记忆和陪伴设置',()=>confirmAction('清除本机聊天、记忆和陪伴设置？','此操作无法撤销。',async()=>{
@@ -522,7 +534,8 @@ async function init(){
     state.history=[message(status.welcome)]
     await save()
   }
-  $('#storage').textContent='我们聊过的话，都收在这台电脑里。'
+  showAccount=browserAccount(()=>state,save,storageStatus)
+  storageStatus()
   $('#memory').onclick=memory
   $('#prefs').onclick=prefs
   $('#moreBtn').onclick=more

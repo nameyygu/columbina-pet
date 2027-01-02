@@ -48,6 +48,7 @@ def build(runtime, out):
     (app / "public/assets").mkdir(parents=True, exist_ok=True)
     for name in ("index.html", "style.css", "vault.js", "memory.js", "relationship.js", "stage-drag.js"):
         shutil.copy2(WEB / "public" / name, app / "public" / name)
+    shutil.copytree(WEB / "public/account", app / "public/account", dirs_exist_ok=True)
     page = app / "public/index.html"
     html = page.read_text("utf-8").replace("轻触互动 · 左右拖动", "点点我，或拉着我挪个位置。").replace("正在打开本地记忆", "我翻翻上次聊到哪儿了。").replace("和她说点什么", "想和我聊点什么").replace(">连接中<", ">我来了…<")
     page.write_text(html.replace("</head>", '<link rel="stylesheet" href="desktop.css">\n</head>'), "utf-8")

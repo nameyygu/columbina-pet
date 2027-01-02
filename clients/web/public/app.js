@@ -1,3 +1,4 @@
+import {browserAccount} from './account/browser.js'
 import {bindStageDrag} from './stage-drag.js'
 import {bindRelationship} from './relationship.js'
 import {pickMemory, downloadMemory, mergeMemory} from './memory.js'
@@ -82,11 +83,21 @@ play('待机呼吸',true)
 
 let status,vault,state,faces,limit=36,busy=false,photos=[],loading=false,weather='',controller
 const empty=()=>({history:[],memory:[],learn:true,relation:'',last:Date.now(),waiting:false,interval:120,city:'',custom:'',alerts:{},auto:false,daily:false,debug:false})
+let showAccount
+function accountSettings(){
+  const root=el('div')
+  modal('账号与同步',root)
+  showAccount(root)
+}
+function storageStatus(){
+  $('#storage').textContent=state.account?'已开启长期记忆同步':'本机存储 · 账号同步未开启'
+}
 function save(){
-  return vault.write(state).catch(()=>{
-    $('#storage').textContent='本地保存失败，请检查浏览器存储空间'
-    hint('保存失败，请先导出聊天记录')
-    throw Error()
+  return vault.write(state).catch(error=>{
+    const message=error.message.includes('其他窗口')?'其他窗口已更新本机数据，请刷新后重试':'本地保存失败，请检查存储空间'
+    $('#storage').textContent=message
+    hint(message)
+    throw error
   })
 }
 function refresh(){
@@ -186,6 +197,7 @@ function editFact(item,initial=''){
   modal(item?'编辑记忆':'添加记忆',wrap,toggle('置顶',pin,v=>pin=v),button('保存记忆',()=>{
     const text=control.value.trim()
     if(!text)return hint('先写一条记忆吧')
+    if(item&&!state.memory.includes(item))return hint('这条记忆已变更，请重新打开')
     if(item)Object.assign(item,{text,pin})
     else if(!state.memory.some(m=>m.text===text))state.memory.push({text,pin})
     save();memory()
@@ -233,7 +245,7 @@ function prefs(){
   bindRelationship(rel,state,save,render,hint,()=>busy)
   control.placeholder='例如，叫我小月，我们是好朋友'
   modal('设置',el('p','','哥伦比娅 · 网页版 '+status.version),rel,button('保存称呼',()=>{state.relation=control.value.trim();save();close();hint('称呼已保存')},'primary'),
-    button('陪伴、天气与提醒',care),button('长期记忆',memory),button('聊天记录与诊断',more),
+    button('陪伴、天气与提醒',care),button('长期记忆',memory),button('账号与同步',accountSettings),button('聊天记录与诊断',more),
     el('p','',status.configured?'已接入 AI。发送时会将消息、称呼、相关记忆、天气和近期对话交给中转与模型服务。发图时只发送图片、文字和称呼。':'正在使用手机版自带的本地回复。接入 AI 后可看图和自动提取偏好。'),
     el('p','','聊天和记忆在本浏览器加密保存。同一浏览器的使用者可直接查看。清除本站数据会失去记忆并更换匿名身份。'),
     button('清除聊天、记忆和设置',()=>confirmAction('清除当前浏览器的内容？','此操作无法撤销，匿名身份不会改变。',async()=>{
@@ -581,7 +593,8 @@ async function init(){
     await save()
     localStorage.removeItem('columbina-web-v1')
   }
-  $('#storage').textContent='聊天与记忆仅在此浏览器加密保存'
+  showAccount=browserAccount(()=>state,save,storageStatus)
+  storageStatus()
   $('#memory').onclick=memory
   $('#prefs').onclick=prefs
   $('#moreBtn').onclick=more

@@ -21,6 +21,7 @@ def build():
             shutil.copyfile(WEB / name, app / name)
         public = app / "public"
         public.mkdir()
+        shutil.copytree(WEB / "public/account", public / "account")
         for name in ("app.js", "index.html", "style.css", "vault.js", "memory.js", "relationship.js", "stage-drag.js"):
             shutil.copyfile(WEB / "public" / name, public / name)
         package = {"name":"columbina-web","private":True,"version":version if version.count(".")==2 else version+".0",

@@ -21,10 +21,11 @@ export async function openVault(profile){
   const encoder=new TextEncoder()
   const aad=encoder.encode(profile)
   const cipher=iv=>({name:'AES-GCM',iv,additionalData:aad})
-  let queue=Promise.resolve()
+  let queue=Promise.resolve(),seen=null
   return {
     async read(){
       const record=await request(store('readonly').get('state'))
+      seen=record?.revision??null
       if(!record)return null
       if(record.profile!==profile){
         // A new cookie starts a fresh history and must not inherit the previous visitor's state.
@@ -39,8 +40,12 @@ export async function openVault(profile){
         const iv=crypto.getRandomValues(new Uint8Array(12))
         const data=await crypto.subtle.encrypt(cipher(iv),key,bytes)
         const target=store('readwrite')
-        target.put({iv,data,profile},'state')
+        const current=await request(target.get('state'))
+        if((current?.revision??null)!==seen)throw Error('本机数据已在其他窗口更新，请刷新')
+        const revision=crypto.randomUUID()
+        target.put({iv,data,profile,revision},'state')
         await finished(target.transaction)
+        seen=revision
       })
       queue=next.catch(()=>{})
       return next
