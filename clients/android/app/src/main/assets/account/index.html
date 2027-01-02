@@ -1,7 +1,22 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://*.supabase.co; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://120.48.112.243:27643 https://*.supabase.co; frame-src 'none'; form-action 'none'; base-uri 'none'">
 <style>
-:root{color-scheme:light dark;font:16px/1.5 Roboto,sans-serif}body{margin:16px}label,input,button{display:block;box-sizing:border-box;width:100%}input,button{font:inherit;padding:9px;border-radius:8px;border:1px solid #8888}input{margin:4px 0 12px}button{margin:10px 0}p{overflow-wrap:anywhere}
+:root{color-scheme:light dark;font:16px/1.5 Roboto,sans-serif;--muted:#4c5a71;--blue:#315bcc;--error:#b12132}
+@media(prefers-color-scheme:dark){:root{--muted:#b8c7df;--error:#ffb9bd}}
+body{margin:12px 22px;overflow-wrap:anywhere}
+p{color:var(--muted);font-size:14px}
+label,input,button{display:block;box-sizing:border-box;width:100%}
+input,button{font:inherit;padding:11px 12px;border-radius:10px}
+input{margin:5px 0 12px;border:1px solid #8794af99}
+input:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+input:read-only{color:var(--muted)}
+button{margin:8px 0;background:transparent;color:inherit;border:0}
+.primary{background:var(--blue);color:white;font-weight:500}
+.item{background:#8794af24}
+.line{display:flex;gap:6px}
+.line button{flex:1;min-width:0;padding:8px 2px;margin:0;font-size:14px}
+.danger,.warnText{color:var(--error)}
+button:disabled{opacity:.65}
 </style></head><body><main id="account"></main><script type="module" src="android.js"></script></body></html>

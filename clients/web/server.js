@@ -84,7 +84,7 @@ function create(config,dir=path.join(__dirname,'runtime')){
     res.setHeader('X-Content-Type-Options','nosniff')
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('Cross-Origin-Resource-Policy','same-origin')
-    res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co https://geocoding-api.open-meteo.com https://api.open-meteo.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'")
+    res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://120.48.112.243:27643 https://*.supabase.co https://geocoding-api.open-meteo.com https://api.open-meteo.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'")
     const host=req.headers.host
     if(!['127.0.0.1:'+req.socket.localPort,'localhost:'+req.socket.localPort].includes(host))return send(res,403,{error:'地址无效'})
     if(req.method==='GET'&&!req.url.startsWith('/api/')){

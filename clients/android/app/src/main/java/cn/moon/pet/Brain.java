@@ -268,6 +268,7 @@ class Brain {
     }
     static void dispatch(String text,Bitmap[] images,boolean auto,boolean photo){
         boolean picture=images.length>0;
+        final long memorySession=AccountSync.memorySession();
         if(!ready()){
             Diagnostics trace=new Diagnostics(auto?"本地主动聊天":"本地回复 · 未配置 AI");
             ui.postDelayed(()->{busy=false;say(auto?text:local(text),-1,auto,trace);},420+rand.nextInt(280));return;
@@ -309,7 +310,8 @@ class Brain {
                 trace.field("应用调整过正文",!result[0].equals(content));
                 ui.post(()->{
                     busy=false;
-                    if(!Intimacy.enabled()&&!auto&&!picture&&flag("learn")&&!Voice.explicit(text))remember(result[1]);
+                    if(!Intimacy.enabled()&&!auto&&!picture&&flag("learn")&&!Voice.explicit(text))
+                        AccountSync.writeIfCurrent(memorySession,()->remember(result[1]));
                     if(!picture){
                         if(scene)Scene.commit(sceneTurn,text,result[0],content,android.os.SystemClock.elapsedRealtimeNanos());
                         say(result[0],face(result[2]),auto,trace);

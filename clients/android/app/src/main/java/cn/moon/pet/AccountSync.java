@@ -21,8 +21,18 @@ final class AccountSync {
         Moon.db.execSQL("create table if not exists account_revision(id integer primary key, rev integer not null)");
         Moon.db.execSQL("insert or ignore into account_revision values(1,0)");
     }
-    private static boolean connected(){
+    static boolean connected(){
         try(Cursor c=Moon.db.rawQuery("select 1 from account_state limit 1",null)){return c.moveToFirst();}
+    }
+    private static volatile long memorySession;
+    static long memorySession(){return memorySession;}
+    static boolean writeIfCurrent(long session,Runnable change){
+        SQLiteDatabase db=Moon.db;db.beginTransaction();
+        try{
+            if(session!=memorySession)return false;
+            change.run();
+            db.setTransactionSuccessful();return true;
+        }finally{db.endTransaction();}
     }
     private WebView view(){
         if(web!=null)return web;
@@ -44,7 +54,8 @@ final class AccountSync {
                         catch(IOException ignored){}
                     }
                 }else if(!r.isForMainFrame()&&"https".equals(u.getScheme())&&u.getHost()!=null
-                    &&u.getHost().matches("[a-z0-9-]+\\.supabase\\.co"))return null;
+                    &&(u.getHost().matches("[a-z0-9-]+\\.supabase\\.co")
+                    ||("120.48.112.243".equals(u.getHost())&&u.getPort()==27643)))return null;
                 return new WebResourceResponse("text/plain","UTF-8",403,"Forbidden",Collections.emptyMap(),null);
             }
             @Override public void onPageFinished(WebView v,String url){
@@ -117,13 +128,15 @@ final class AccountSync {
                         new Object[]{text,System.currentTimeMillis(),pin?1:0});
                     else if(current.getBoolean(text)!=pin)db.execSQL("update entries set pin=? where kind='fact' and body=?",new Object[]{pin?1:0,text});
                 }
+                boolean signedIn=!next.isNull("account"),switching=signedIn!=connected();
                 db.delete("account_state",null,null);
-                if(!next.isNull("account")){
+                if(signedIn){
                     String secret=Moon.crypt(next.getJSONObject("account").toString(),true);
                     for(int i=0;i<secret.length();i+=64000)db.execSQL("insert into account_state values(?,?)",
                         new Object[]{i,secret.substring(i,Math.min(secret.length(),i+64000))});
                 }
                 db.execSQL("update account_revision set rev=rev+1 where id=1");
+                if(switching)memorySession++;
                 db.setTransactionSuccessful();return 1;
             }catch(Exception e){return -1;}finally{db.endTransaction();}
         }

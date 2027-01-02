@@ -377,7 +377,7 @@ async function start(){
     if(url.hostname!=='app'||!pages.has(rel)) return new Response(null,{status:404})
     const response=await net.fetch(pathToFileURL(path.join(pub,rel)).href)
     const headers=new Headers(response.headers)
-    headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co https://geocoding-api.open-meteo.com https://api.open-meteo.com; object-src 'none'; frame-src 'none'; base-uri 'none'")
+    headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://120.48.112.243:27643 https://*.supabase.co https://geocoding-api.open-meteo.com https://api.open-meteo.com; object-src 'none'; frame-src 'none'; base-uri 'none'")
     return new Response(response.body,{headers})
   })
   powerMonitor.on('lock-screen',()=>{locked=true;endDrag(true)})

@@ -85,12 +85,13 @@ let status,vault,state,faces,limit=36,busy=false,photos=[],loading=false,weather
 const empty=()=>({history:[],memory:[],learn:true,relation:'',last:Date.now(),waiting:false,interval:120,city:'',custom:'',alerts:{},auto:false,daily:false,debug:false})
 let showAccount
 function accountSettings(){
+  if(busy)return hint('请等待当前回复')
   const root=el('div')
   modal('账号与同步',root)
   showAccount(root)
 }
 function storageStatus(){
-  $('#storage').textContent=state.account?'已开启长期记忆同步':'本机存储 · 账号同步未开启'
+  $('#storage').textContent=state.account?'已开启长期记忆同步':'记忆保存在本机'
 }
 function save(){
   return vault.write(state).catch(error=>{
@@ -206,6 +207,7 @@ function editFact(item,initial=''){
   }),'danger')]:[]))
 }
 function memory(){
+  const device=state.account?.device
   modal('长期记忆',toggle('自动记住重要信息',state.learn,v=>{state.learn=v;save()}),
     el('p','','可以说“记住我喜欢下雨天”。接入 AI 后也能提取偏好和约定。置顶的记忆优先使用。'),
     button('＋  添加记忆',()=>editFact(null),'primary'))
@@ -214,6 +216,7 @@ function memory(){
       downloadMemory(state.memory).catch(error => hint(error.message)))),
     button('导入长期记忆', () => pickMemory(items =>
       confirmAction('合并 '+items.length+' 条记忆？', '已有记忆会保留，相同文本合并置顶状态。', async () => {
+        if(device!==state.account?.device)return hint('账号已变更，请重新导入')
         const previous = state.memory
         const merged = mergeMemory(previous, items)
         state.memory = merged
@@ -222,7 +225,7 @@ function memory(){
       }), hint)))
   if(!state.memory.length)panel.append(el('p','','还没有记忆。你们的故事从这里开始。'))
   else panel.append(...[...state.memory].reverse().sort((a,b)=>b.pin-a.pin).map(m=>button((m.pin?'★  ':'')+m.text,()=>editFact(m))),
-    button('清空长期记忆',()=>confirmAction('清空所有记忆？','聊天原文会保留。',()=>{state.memory=[];save();memory()}),'danger'))
+    button('清空长期记忆',()=>confirmAction('清空所有记忆？',state.account?'此账号的其他设备同步后也会清空长期记忆。聊天原文会保留。':'聊天原文会保留。',()=>{state.memory=[];save();memory()}),'danger'))
 }
 function exportChat(){
   const txt=state.history.map(m=>[new Date(m.ts).toLocaleString(),{her:'哥伦比娅',me:'我',error:'提示'}[m.kind],m.text,m.detail,m.debug?JSON.stringify(m.debug):''].filter(Boolean).join('\n')).join('\n')
@@ -244,8 +247,10 @@ function prefs(){
   const [rel,control]=field('称呼与关系',state.relation)
   bindRelationship(rel,state,save,render,hint,()=>busy)
   control.placeholder='例如，叫我小月，我们是好朋友'
-  modal('设置',el('p','','哥伦比娅 · 网页版 '+status.version),rel,button('保存称呼',()=>{state.relation=control.value.trim();save();close();hint('称呼已保存')},'primary'),
-    button('陪伴、天气与提醒',care),button('长期记忆',memory),button('账号与同步',accountSettings),button('聊天记录与诊断',more),
+  modal('设置',el('p','','哥伦比娅 · 网页版 '+status.version),
+    button('账号与同步',accountSettings),
+    rel,button('保存称呼',()=>{state.relation=control.value.trim();save();close();hint('称呼已保存')},'primary'),
+    button('陪伴、天气与提醒',care),button('长期记忆',memory),button('聊天记录与诊断',more),
     el('p','',status.configured?'已接入 AI。发送时会将消息、称呼、相关记忆、天气和近期对话交给中转与模型服务。发图时只发送图片、文字和称呼。':'正在使用手机版自带的本地回复。接入 AI 后可看图和自动提取偏好。'),
     el('p','','聊天和记忆在本浏览器加密保存。同一浏览器的使用者可直接查看。清除本站数据会失去记忆并更换匿名身份。'),
     button('清除聊天、记忆和设置',()=>confirmAction('清除当前浏览器的内容？','此操作无法撤销，匿名身份不会改变。',async()=>{
@@ -504,6 +509,7 @@ async function send(auto=false,face=-1){
   const facts=picture||intimate?[]:recall(auto?'':text+(text.length<12?' '+prior.slice(0,80):''))
   const start=Date.now()
   const relation=state.relation||'自然相处'
+  const device=state.account?.device
   lastTransfer=picture?'读取图片':'准备消息'
   const batch=picture?photos.slice():[]
   if(plain){input.value='';resize()}
@@ -549,7 +555,7 @@ async function send(auto=false,face=-1){
     const done=event.done
     if(!done)throw Error()
     lastTransfer='回复完成 · '+((Date.now()-start)/1000).toFixed(1)+' 秒'
-    if(!intimate&&state.learn&&done.memory&&!state.memory.some(m=>m.text===done.memory)){
+    if(device===state.account?.device&&!intimate&&state.learn&&done.memory&&!state.memory.some(m=>m.text===done.memory)){
       state.memory.push({text:done.memory,pin:false});hint('已记住')
     }
     const debug=state.debug?{称呼:relation,相关记忆:facts,历史条数:body.history.length,图片数:images.length,耗时毫秒:Date.now()-start}:undefined

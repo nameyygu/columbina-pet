@@ -1,3 +1,5 @@
+import defaults from './project.js'
+
 export function memoryMap(items){
   const result=Object.create(null)
   for(const {text,pin} of items){
@@ -22,30 +24,50 @@ export function apply(items,d){
   for(const [text,pin] of Object.entries(d.pins))if(Object.hasOwn(map,text))map[text]=pin
   return map
 }
-export function project(url,key){
+export function project(url,key=''){
   url=url.trim().replace(/\/$/,'')
+  if(url===defaults.url&&!key)return {url}
   if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)||!/^sb_publishable_[\w-]+$/.test(key.trim()))
-    throw Error('请填写 Supabase 项目的 HTTPS 地址和 publishable key')
+    throw Error('无法连接原账号服务，请退出后重新登录。')
   return {url,key:key.trim()}
 }
+function expiredSession(){
+  return Object.assign(Error('登录已失效，请重新登录后继续同步。'),{reauth:true})
+}
 async function request(cfg,path,body,token){
-  project(cfg.url,cfg.key)
+  const source=project(cfg.url,cfg.key)
   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),20000)
   try{
-    const headers={'Content-Type':'application/json',apikey:cfg.key}
+    const headers={'Content-Type':'application/json'}
+    if(source.key)headers.apikey=source.key
     if(token)headers.Authorization='Bearer '+token
-    const res=await fetch(cfg.url+path,{method:'POST',headers,body:JSON.stringify(body),
+    const res=await fetch(source.url+path,{method:'POST',headers,body:JSON.stringify(body),
       credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:abort.signal})
-    if(!res.ok)throw Error(res.status===429?'请求太频繁，请稍后重试':
-      res.status===401||res.status===403?'登录已失效或项目配置错误，请重新验证邮箱':
-      res.status===404?'同步服务尚未配置':path.includes('/auth/')?'邮箱验证失败，请检查验证码和项目配置':'同步失败，请检查数据库配置或记忆容量')
+    if(res.status===429)throw Object.assign(Error('操作频繁，请稍后重试。'),{status:429})
+    if(path==='/auth/v1/otp'&&res.status===503)throw Error('邮件服务暂时不可用，请稍后重试。')
+    if(path.includes('grant_type=password')&&res.status===401)throw Error('邮箱或密码有误，请重试。')
+    if(path.includes('grant_type=refresh_token')&&[400,401,403].includes(res.status))throw expiredSession()
+    if(path==='/auth/v1/signup'&&res.status===409)throw Error('该邮箱已注册，请直接登录。')
+    if(!source.key&&res.status===404&&(path==='/auth/v1/verify'||path==='/auth/v1/reset'))
+      throw Error('该邮箱尚未注册，请先注册。')
+    if((res.status===401||res.status===403)&&['/auth/v1/verify','/auth/v1/signup','/auth/v1/reset'].includes(path))
+      throw Error('验证码有误或已过期，请检查后重试。')
+    if(res.status===400&&!source.key&&path.startsWith('/auth/'))throw Error('输入格式有误，请检查后重试。')
+    if(res.status===401||res.status===403)throw expiredSession()
+    if(res.status===413)throw Error('记忆超过同步容量，请先导出并整理记忆。')
+    if(!res.ok)throw Error(path.includes('/auth/')?'邮箱或验证码有误，请检查后重试。':'同步失败，请稍后重试。')
+    if(res.status===204)return {}
     return await res.json()
   }finally{clearTimeout(timer)}
 }
 export const api={
-  send:(cfg,email)=>request(cfg,'/auth/v1/otp',{email,create_user:true}),
-  verify:(cfg,email,token)=>request(cfg,'/auth/v1/verify',{type:'email',email,token}),
+  password:(cfg,email,password)=>request(cfg,'/auth/v1/token?grant_type=password',{email,password}),
+  signup:(cfg,email,password,code)=>request(cfg,'/auth/v1/signup',{email,password,code}),
+  send:(cfg,email,purpose)=>request(cfg,'/auth/v1/otp',cfg.key?{email,create_user:false}:{email,purpose}),
+  verify:(cfg,email,code)=>request(cfg,'/auth/v1/verify',cfg.key?{type:'email',email,token:code}:{email,code}),
+  reset:(cfg,email,password,code)=>request(cfg,'/auth/v1/reset',{email,password,code}),
   refresh:s=>request(s,'/auth/v1/token?grant_type=refresh_token',{refresh_token:s.refresh}),
+  logout:s=>request(s,'/auth/v1/logout?scope=local',{},s.access),
   cloud:(s,body)=>request(s,'/rest/v1/rpc/pet_memory',body,s.access)
 }
 function tokens(response){
@@ -74,9 +96,23 @@ export function createSync(store,remote=api){
     }
     throw Error('本机记忆正在变更，请重试')
   }
+  async function clearTokens(account){
+    await update(s=>{
+      if(s.account?.device!==account.device)throw Error('账号已变更')
+      return {...s,account:{...s.account,access:'',refresh:'',expires:0}}
+    })
+  }
   async function sync(){
-    let {account:a,items:sent}=store.read()
-    if(!a)return
+    const {account,items}=store.read()
+    if(!account)return
+    if(!account.refresh)throw expiredSession()
+    try{await synchronize(account,items)}
+    catch(error){
+      if(error.reauth)await clearTokens(account)
+      throw error
+    }
+  }
+  async function synchronize(a,sent){
     if(Date.now()+60000>=a.expires){
       const fresh=tokens(await remote.refresh(a))
       if(fresh.user!==a.user)throw Error('账号不一致')
@@ -107,20 +143,29 @@ export function createSync(store,remote=api){
         seq:pending?.body.step??a.seq,revision:cloud.revision,last:Date.now()}}
     })
   }
+  async function login(cfg,credentials){
+    const session={...cfg,...tokens(await credentials)}
+    const current=store.read().account
+    if(current){
+      if(current.user!==session.user||current.url!==session.url)throw Error('请使用当前账号重新验证')
+      await update(s=>({...s,account:{...s.account,...session}}))
+      await sync()
+      return null
+    }
+    return {session,cloud:validate(await remote.cloud(session,{})),local:store.read().items}
+  }
   return {
     busy:()=>!!running,
     tick:()=>running||run(sync),
-    send:(cfg,email)=>run(()=>remote.send(cfg,email)),
-    verify:(cfg,email,code)=>run(async()=>{
-      const session={...cfg,...tokens(await remote.verify(cfg,email,code))}
+    send:(cfg,email,purpose='login')=>run(()=>remote.send(cfg,email,purpose)),
+    verify:(cfg,email,code)=>run(()=>login(cfg,remote.verify(cfg,email,code))),
+    password:(cfg,email,password)=>run(()=>login(cfg,remote.password(cfg,email,password))),
+    signup:(cfg,email,password,code)=>run(()=>login(cfg,remote.signup(cfg,email,password,code))),
+    reset:(cfg,email,password,code)=>run(async()=>{
       const current=store.read().account
-      if(current){
-        if(current.user!==session.user||current.url!==session.url)throw Error('请使用当前账号重新验证')
-        await update(s=>({...s,account:{...s.account,...session}}))
-        await sync()
-        return null
-      }
-      return {session,cloud:validate(await remote.cloud(session,{})),local:store.read().items}
+      if(current&&(current.url!==cfg.url||current.email!==email))throw Error('请使用当前账号重置密码。')
+      await remote.reset(cfg,email,password,code)
+      if(current)await clearTokens(current)
     }),
     join:(preview,merge)=>run(async()=>{
       const cloud=validate(await remote.cloud(preview.session,{}))
@@ -138,6 +183,10 @@ export function createSync(store,remote=api){
       })
       await sync()
     }),
-    logout:keep=>run(()=>update(s=>({account:null,items:keep?s.items:(s.account?.local??s.items)})))
+    logout:keep=>run(async()=>{
+      const old=store.read().account
+      await update(s=>({account:null,items:keep?s.items:(s.account?.local??s.items)}))
+      if(old?.access&&remote.logout)remote.logout(old).catch(()=>{})
+    })
   }
 }

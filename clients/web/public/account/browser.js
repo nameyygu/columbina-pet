@@ -26,13 +26,13 @@ export function browserAccount(getState,save,changed){
       return true
     }
   }
-  const engine=createSync(store)
+  const account=accountPanel(createSync(store),store)
   const tick=()=>{
-    if(getState().account&&!document.hidden)engine.tick().catch(()=>{})
+    if(getState().account&&!document.hidden)account.tick()
   }
   window.addEventListener('online',tick)
   document.addEventListener('visibilitychange',tick)
   setInterval(tick,20000)
   tick()
-  return root=>accountPanel(root,engine,store)
+  return account.show
 }

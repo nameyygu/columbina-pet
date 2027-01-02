@@ -231,7 +231,9 @@ test('私发入口仅允许 HTTPS 和完整链接，外部 Cookie、跨站与文
   assert.match(info.cookie,/Secure/)
   cookie+='; '+info.cookie.split(';')[0]
   for(const path of ['/.env','/settings.js','/.git/config','/data/story/index.json','/runtime/session.key'])assert.equal((await req(path,'GET',{cookie})).status,404)
-  for(const path of ['/','/vault.js','/memory.js','/app.js','/assets/faces.json','/assets/anim/'+encodeURIComponent('待机呼吸')+'.webp'])assert.equal((await req(path,'GET',{cookie})).status,200)
+  for(const path of ['/','/vault.js','/memory.js','/app.js','/relationship.js','/stage-drag.js',
+    '/account/browser.js','/account/sync.js','/account/panel.js','/account/project.js',
+    '/assets/faces.json','/assets/anim/'+encodeURIComponent('待机呼吸')+'.webp'])assert.equal((await req(path,'GET',{cookie})).status,200)
   const headers={cookie,'Content-Type':'application/json'}
   assert.equal((await req('/api/chat','POST',{...headers,origin:'https://other.example'},JSON.stringify(defaults))).status,403)
   const reply=await req('/api/chat','POST',headers,JSON.stringify(defaults))

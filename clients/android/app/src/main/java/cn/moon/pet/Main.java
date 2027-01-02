@@ -218,6 +218,7 @@ public class Main extends Activity {
         if(code==IMPORT_MEMORY || code==EXPORT_MEMORY){
             if(result!=RESULT_OK || data==null || data.getData()==null)return;
             Uri file=data.getData();
+            long session=AccountSync.memorySession();
             pool.execute(()->{
                 try{
                     if(code==EXPORT_MEMORY){
@@ -227,9 +228,12 @@ public class Main extends Activity {
                         Map<String,Boolean> entries=MemoryFile.readFile(getContentResolver(),file);
                         ui.post(()->{
                             if(isFinishing() || isDestroyed())return;
+                            if(session!=AccountSync.memorySession()){toast("账号已变更，请重新导入");return;}
                             confirm("合并 "+entries.size()+" 条记忆？已有记忆会保留，相同文本合并置顶状态。",()->pool.execute(()->{
                                 try{
-                                    MemoryFile.merge(entries);
+                                    if(!AccountSync.writeIfCurrent(session,()->MemoryFile.merge(entries))){
+                                        ui.post(()->toast("账号已变更，请重新导入"));return;
+                                    }
                                     ui.post(()->{if(!isDestroyed() && screen.equals("memory"))memory();toast("记忆已合并");});
                                 }catch(Exception e){ui.post(()->toast("记忆保存失败"));}
                             }));
@@ -465,10 +469,13 @@ public class Main extends Activity {
     }
     void settings(){
         section("settings","设置");note("哥伦比娅   /   "+BuildConfig.VERSION_NAME);
+        item("账号与同步",()->{
+            if(busy||Brain.pending!=null){toast("请等待当前回复");return;}
+            accounts.show();
+        });
         item("AI 接口与模型                                   ›",this::api);
         item("称呼与关系                                        ›",this::relationship);
         item("长期记忆                                            ›",this::memory);
-        item("账号与同步",()->accounts.show());
         item("桌宠与悬浮窗                                    ›",this::overlay);
         item("主动聊天、天气与提醒                     ›",this::care);
         item("聊天日志与诊断                              ›",this::diagnostics);
@@ -536,7 +543,7 @@ public class Main extends Activity {
             }
         }
         if(!get("relation","").isEmpty())note("称呼和关系请在「称呼与关系」中设置。");
-        gap(page,10);item("清空长期记忆",()->confirm("清空所有长期记忆？",()->{db.delete("entries","kind='fact'",null);memory();}));
+        gap(page,10);item("清空长期记忆",()->confirm(AccountSync.connected()?"清空所有长期记忆？同步后其他设备也会清空。":"清空所有长期记忆？",()->{db.delete("entries","kind='fact'",null);memory();}));
     }
     void fact(int id,String s,boolean pin){
         LinearLayout l=line(this,true);l.setPadding(d(20),d(8),d(20),0);EditText e=input(this,s,"想让她记住什么？",true);e.setMaxLines(7);e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(400)});l.addView(e,-1,-2);

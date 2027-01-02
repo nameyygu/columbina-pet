@@ -22,6 +22,8 @@ web/config/
 **/self_identity/
 *.db
 *.sqlite*
+outlook.json
+outlook.json.*.tmp
 *.dpapi
 *.key
 *.zip

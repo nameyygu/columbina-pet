@@ -12,8 +12,8 @@ const store={
     return result===1
   }
 }
-const engine=createSync(store)
-window.showAccount=()=>accountPanel(document.querySelector('#account'),engine,store)
-window.syncAccount=()=>engine.tick().catch(()=>{})
+const account=accountPanel(createSync(store),store)
+window.showAccount=()=>account.show(document.querySelector('#account'))
+window.syncAccount=account.tick
 window.showAccount()
 window.syncAccount()
