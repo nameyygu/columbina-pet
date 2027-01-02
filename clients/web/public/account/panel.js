@@ -123,7 +123,7 @@ export function accountPanel(engine,store){
             send.textContent='发送中…'
             await engine.send(config(),email,step)
             cooldowns.set(key(),Date.now()+60000)
-            inform(legacy?'请查收邮箱验证码。':'请查收邮箱验证码，10 分钟内有效。')
+            inform(legacy?'请查收邮箱验证码。':'验证码已发送，10 分钟内有效。收件箱里没找到时，请检查垃圾邮件。')
           }catch(error){
             if(error.status===429)cooldowns.set(key(),Date.now()+60000)
             inform(problem(error),true)

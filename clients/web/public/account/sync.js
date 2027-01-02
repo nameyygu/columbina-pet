@@ -1,5 +1,14 @@
 import defaults from './project.js'
 
+const owns=(map,key)=>Object.prototype.hasOwnProperty.call(map,key)
+function deviceId(){
+  if(typeof crypto.randomUUID==='function')return crypto.randomUUID()
+  const bytes=crypto.getRandomValues(new Uint8Array(16))
+  bytes[6]=(bytes[6]&15)|64
+  bytes[8]=(bytes[8]&63)|128
+  return Array.from(bytes,(byte,i)=>([4,6,8,10].includes(i)?'-':'')+byte.toString(16).padStart(2,'0')).join('')
+}
+
 export function memoryMap(items){
   const result=Object.create(null)
   for(const {text,pin} of items){
@@ -11,17 +20,17 @@ export function memoryMap(items){
 export function delta(before,after){
   const additions=Object.create(null),pins=Object.create(null)
   for(const [text,pin] of Object.entries(after)){
-    if(!Object.hasOwn(before,text))additions[text]=pin
+    if(!owns(before,text))additions[text]=pin
     else if(before[text]!==pin)pins[text]=pin
   }
-  return {additions,pins,removals:Object.keys(before).filter(text=>!Object.hasOwn(after,text))}
+  return {additions,pins,removals:Object.keys(before).filter(text=>!owns(after,text))}
 }
 function changed(d){return Object.keys(d.additions).length||Object.keys(d.pins).length||d.removals.length}
 export function apply(items,d){
   const map=Object.assign(Object.create(null),items)
   for(const text of d.removals)delete map[text]
   for(const [text,pin] of Object.entries(d.additions))map[text]=map[text]===true||pin
-  for(const [text,pin] of Object.entries(d.pins))if(Object.hasOwn(map,text))map[text]=pin
+  for(const [text,pin] of Object.entries(d.pins))if(owns(map,text))map[text]=pin
   return map
 }
 export function project(url,key=''){
@@ -181,7 +190,7 @@ export function createSync(store,remote=api){
       await update(s=>{
         if(s.account)throw Error('设备已登录')
         if(!merge&&changed(delta(preview.local,s.items)))throw Error('本机记忆已变化，请重新核对')
-        const device=crypto.randomUUID()
+        const device=deviceId()
         const pending=merge?{sent:s.items,body:{device_id:device,step:1,additions:s.items}}:null
         return {account:{...preview.session,device,seq:0,base:cloud.items,pending,last:0,local:s.items},
           items:merge?s.items:cloud.items}
