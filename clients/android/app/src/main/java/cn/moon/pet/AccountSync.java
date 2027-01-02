@@ -17,9 +17,19 @@ final class AccountSync {
     private boolean ready;
     AccountSync(Main main){
         this.main=main;
+    }
+    static void init(){
         Moon.db.execSQL("create table if not exists account_state(part integer primary key, value text not null)");
         Moon.db.execSQL("create table if not exists account_revision(id integer primary key, rev integer not null)");
         Moon.db.execSQL("insert or ignore into account_revision values(1,0)");
+        try{Lan.bind(account(),false);}catch(Exception e){Lan.bind(null,true);}
+    }
+    private static JSONObject account()throws Exception{
+        StringBuilder encrypted=new StringBuilder();
+        try(Cursor c=Moon.db.rawQuery("select value from account_state order by part",null)){
+            while(c.moveToNext())encrypted.append(c.getString(0));
+        }
+        return encrypted.length()==0?null:new JSONObject(Moon.crypt(encrypted.toString(),false));
     }
     static boolean connected(){
         try(Cursor c=Moon.db.rawQuery("select 1 from account_state limit 1",null)){return c.moveToFirst();}
@@ -102,12 +112,8 @@ final class AccountSync {
         @JavascriptInterface public String read(){
             SQLiteDatabase db=Moon.db;db.beginTransaction();
             try{
-                StringBuilder encrypted=new StringBuilder();
-                try(Cursor c=db.rawQuery("select value from account_state order by part",null)){
-                    while(c.moveToNext())encrypted.append(c.getString(0));
-                }
-                Object account=encrypted.length()==0?JSONObject.NULL:new JSONObject(Moon.crypt(encrypted.toString(),false));
-                return new JSONObject().put("items",memories()).put("account",account).put("revision",revision()).toString();
+                JSONObject account=account();
+                return new JSONObject().put("items",memories()).put("account",account==null?JSONObject.NULL:account).put("revision",revision()).toString();
             }catch(Exception e){return "{\"error\":true}";}finally{db.endTransaction();}
         }
         @JavascriptInterface public int write(int rev,String expected,String data){
@@ -137,6 +143,7 @@ final class AccountSync {
                 }
                 db.execSQL("update account_revision set rev=rev+1 where id=1");
                 if(switching)memorySession++;
+                Lan.bind(next.optJSONObject("account"),switching);
                 db.setTransactionSuccessful();return 1;
             }catch(Exception e){return -1;}finally{db.endTransaction();}
         }

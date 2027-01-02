@@ -152,10 +152,15 @@ export function createSync(store,remote=api){
       await sync()
       return null
     }
-    return {session,cloud:validate(await remote.cloud(session,{})),local:store.read().items}
+    try{return {session,cloud:validate(await remote.cloud(session,{})),local:store.read().items}}
+    catch(error){revoke(session);throw error}
+  }
+  function revoke(session){
+    if(session?.access&&remote.logout)remote.logout(session).catch(()=>{})
   }
   return {
     busy:()=>!!running,
+    cancel:preview=>revoke(preview?.session),
     tick:()=>running||run(sync),
     send:(cfg,email,purpose='login')=>run(()=>remote.send(cfg,email,purpose)),
     verify:(cfg,email,code)=>run(()=>login(cfg,remote.verify(cfg,email,code))),
@@ -186,7 +191,7 @@ export function createSync(store,remote=api){
     logout:keep=>run(async()=>{
       const old=store.read().account
       await update(s=>({account:null,items:keep?s.items:(s.account?.local??s.items)}))
-      if(old?.access&&remote.logout)remote.logout(old).catch(()=>{})
+      revoke(old)
     })
   }
 }

@@ -2,7 +2,65 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {readFile} from 'node:fs/promises'
 import {PGlite} from '@electric-sql/pglite'
-import {createSync} from '../web/public/account/sync.js'
+import {api,createSync} from '../web/public/account/sync.js'
+import defaults from '../web/public/account/project.js'
+
+test('OTP purpose, registration, password reset, reauthentication and legacy account requests',async t=>{
+  const email='test@example.org',password='example-password',code='001234'
+  const session={access_token:'access',refresh_token:'refresh',expires_in:3600,user:{email,id:'example'}}
+  let state={items:{茶:true},account:null}
+  const store={
+    read:()=>structuredClone(state),
+    write:async(_,next)=>{state=structuredClone(next);return true}
+  }
+  const engine=createSync(store)
+  const calls=[]
+  let status=200
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    const path=url.slice(new URL(url).origin.length)
+    calls.push([path,JSON.parse(options.body)])
+    if(path==='/rest/v1/rpc/pet_memory')return Response.json({items:{茶:true},revision:1},{status})
+    return Response.json(path.endsWith('/otp')||path.endsWith('/reset')?{}:session,{status})
+  })
+  for(const purpose of ['signup','login','reset']){
+    await engine.send(defaults,email,purpose)
+    assert.deepEqual(calls.at(-1),['/auth/v1/otp',{email,purpose}])
+  }
+  const preview=await engine.signup(defaults,email,password,code)
+  assert.deepEqual(calls.at(-2),['/auth/v1/signup',{email,password,code}])
+  assert.equal(state.account,null)
+  await engine.join(preview,true)
+  const device=state.account.device
+  await engine.reset(defaults,email,password,code)
+  assert.deepEqual(calls.at(-1),['/auth/v1/reset',{email,password,code}])
+  assert.equal(state.account.refresh,'')
+  await assert.rejects(engine.tick(),/重新登录/)
+  assert.equal(await engine.password(defaults,email,password),null)
+  assert.deepEqual(calls.at(-2),['/auth/v1/token?grant_type=password',{email,password}])
+  status=401
+  state.items.梨=true
+  await assert.rejects(engine.tick(),/重新登录/)
+  assert.deepEqual(state.account.pending.body.additions,{梨:true})
+  await assert.rejects(engine.verify(defaults,email,code),/验证码/)
+  status=404
+  await assert.rejects(engine.verify(defaults,email,code),/尚未注册/)
+  status=409
+  await assert.rejects(engine.signup(defaults,email,password,code),/已注册/)
+  status=503
+  await assert.rejects(engine.send(defaults,email,'reset'),/邮件服务/)
+  status=429
+  await assert.rejects(engine.send(defaults,email,'login'),{status:429})
+  status=200
+  assert.equal(await engine.verify(defaults,email,code),null)
+  assert.deepEqual(calls.at(-2),['/auth/v1/verify',{email,code}])
+  assert.equal(state.account.device,device)
+  assert.equal(state.account.pending,null)
+  const legacy={url:'https://legacy.supabase.co',key:'sb_publishable_test'}
+  await api.send(legacy,email,'login')
+  assert.deepEqual(calls.at(-1),['/auth/v1/otp',{email,create_user:false}])
+  await api.verify(legacy,email,code)
+  assert.deepEqual(calls.at(-1),['/auth/v1/verify',{type:'email',email,token:code}])
+})
 
 test('independent device choices, reconnect, replay, and account isolation',async()=>{
   const db=new PGlite()

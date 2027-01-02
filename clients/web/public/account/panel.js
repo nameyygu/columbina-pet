@@ -240,7 +240,7 @@ export function accountPanel(engine,store){
           note('请选择如何处理本机已有的长期记忆。合并时，相同内容只保留一条。')
           action('合并本机记忆到云端',()=>join(true),'primary','正在合并…')
           action('用云端记忆覆盖本机',()=>{step='replace'},'item')
-          action('取消登录',()=>{preview=null;step='home'})
+          action('取消登录',()=>{engine.cancel(preview);preview=null;step='home'})
         }
         return
       }

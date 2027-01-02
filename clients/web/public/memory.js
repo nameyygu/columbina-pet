@@ -18,7 +18,8 @@ export function encodeMemory(items) {
 
 export function decodeMemory(text) {
   const data = JSON.parse(text.replace(/^\uFEFF/, ''))
-  if (data?.format !== format || data.version !== 1) throw Error('无法识别记忆文件版本')
+  if (data?.format !== format || ![1,2].includes(data.version) ||
+      (data.version === 2 && !Array.isArray(data.intimate))) throw Error('无法识别记忆文件版本')
   return checked(data.items)
 }
 

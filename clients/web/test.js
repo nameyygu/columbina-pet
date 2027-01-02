@@ -281,6 +281,8 @@ test('三端长期记忆文件可往返，重复导入保留置顶',async()=>{
   assert.deepEqual(mergeMemory(expected,items),expected)
   assert.deepEqual(decodeMemory(encodeMemory(expected)),expected)
   assert.throws(()=>decodeMemory(fixture.replace('"version": 1','"version": 2')))
+  assert.deepEqual(decodeMemory(JSON.stringify({...JSON.parse(fixture),version:2,
+    intimate:[{text:'other',pin:true}]})),items)
   assert.throws(()=>decodeMemory(fixture.replace('"pin": false','"pin": "false"')))
 })
 test('手动文字请求与其他消息隔离', async t=>{

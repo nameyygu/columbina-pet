@@ -91,7 +91,7 @@ function accountSettings(){
   showAccount(root)
 }
 function storageStatus(){
-  $('#storage').textContent=state.account?'已开启长期记忆同步':'记忆保存在本机'
+  $('#storage').textContent=state.account?.refresh?'已开启长期记忆同步':state.account?'请重新登录后同步':'记忆保存在本机'
 }
 function save(){
   return vault.write(state).catch(error=>{
@@ -202,7 +202,7 @@ function editFact(item,initial=''){
     if(item)Object.assign(item,{text,pin})
     else if(!state.memory.some(m=>m.text===text))state.memory.push({text,pin})
     save();memory()
-  },'primary'),...(item?[button('忘记这条',()=>confirmAction('忘记这条记忆？','聊天原文会保留。',()=>{
+  },'primary'),...(item?[button('忘记这条',()=>confirmAction('忘记这条记忆？',state.account?'删除会同步到云端和其他设备。聊天原文会保留。':'聊天原文会保留。',()=>{
     state.memory=state.memory.filter(m=>m!==item);save();memory()
   }),'danger')]:[]))
 }

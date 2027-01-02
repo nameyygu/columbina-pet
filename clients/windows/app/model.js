@@ -2,7 +2,7 @@
 const { randomUUID } = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
-const { local, prompt, unpack } = require('./conversation')
+const { local, prompt, unpack, named } = require('./conversation')
 const { checked } = require('./upstream')
 
 const suffix = {CHAT:'/chat/completions', RESPONSES:'/responses', CLAUDE:'/messages', GEMINI:'/models/{model}:generateContent'}
@@ -49,7 +49,39 @@ function imagePart(format, url) {
   return {type:'image_url',image_url:{url,detail:'high'}}
 }
 
+function routes(input, old) {
+  const next=settings(input,old)
+  if(input.backup?.url?.trim()){
+    next.backup=settings({...input.backup,protocol:next.protocol,exact:next.exact},old.backup||defaults())
+    next.autoBackup=input.autoBackup===true
+    next.preferB=input.preferB===true
+  } else if(input.preferB || input.autoBackup || input.backup?.key) throw Error('请填写线路 B 地址')
+  return next
+}
+
+const cooldown=new WeakMap()
 async function request(cfg, system, text, images, signal) {
+  if(cfg.preferB && !cfg.backup) throw Error('线路 B 配置不完整')
+  const main=cfg.preferB?cfg.backup:cfg
+  if(!cfg.autoBackup || !cfg.backup) return single(main,system,text,images,signal)
+  const spare=cfg.backup
+  const reversed=Date.now()<(cooldown.get(spare)||0)
+  const alternate=cfg.preferB?cfg:spare
+  const first=reversed?alternate:main
+  const timer=AbortSignal.timeout(images.length?120000:45000)
+  try {
+    return await single(first,system,text,images,signal?AbortSignal.any([signal,timer]):timer)
+  } catch(e) {
+    const network=['ECONNRESET','ECONNREFUSED','ENOTFOUND','EAI_AGAIN','ETIMEDOUT','ENETUNREACH','EHOSTUNREACH','UND_ERR_SOCKET','UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT']
+    if(signal?.aborted || e.policy || !(timer.aborted || e.transient || network.includes(e.cause?.code))) throw e
+    cooldown.delete(spare)
+    const result=await single(reversed?main:alternate,system,text,images,signal)
+    if(!reversed)cooldown.set(spare,Date.now()+120000)
+    return result
+  }
+}
+
+async function single(cfg, system, text, images, signal) {
   const format = cfg.protocol
   const model = (images.length && cfg.vision) || cfg.model
   const url = endpoint(cfg, model)
@@ -73,14 +105,17 @@ async function request(cfg, system, text, images, signal) {
   }
   const send = () => fetch(url,{method:'POST',redirect:'error',signal,headers,body:JSON.stringify(body)})
   let response = await send()
-  let data = await response.json().catch(()=>null)
+  let data = await response.json().catch(e=>{if(e instanceof SyntaxError)return null;throw e})
   if (format === 'CHAT' && images.length && [400,422].includes(response.status) &&
       /(?:unsupported|not supported|unknown|invalid|not permitted|不支持).{0,80}detail|detail.{0,80}(?:unsupported|not supported|unknown|invalid|not permitted|不支持)/i.test(data?.error?.message || '')) {
     for (const part of parts) delete part.image_url.detail
     response = await send()
-    data = await response.json().catch(()=>null)
+    data = await response.json().catch(e=>{if(e instanceof SyntaxError)return null;throw e})
   }
-  checked(data,response.status)
+  try { checked(data,response.status) } catch(e) {
+    e.transient=[408,429].includes(response.status)||response.status>=500
+    throw e
+  }
   const blocks = list => (list || []).filter(p => !p.thought && typeof p.text === 'string').map(p=>p.text).join('\n')
   let raw
   if (format === 'CLAUDE') raw = blocks(data?.content)
@@ -109,4 +144,16 @@ async function reply(cfg, data, signal) {
   const raw = await request(transport,system,user,images,signal)
   return unpack(raw,data,storyUsed)
 }
-module.exports = {defaults,settings,reply,request,sessionId}
+async function summarize(cfg,rows,intimate,signal,options={}){
+  const source=rows.filter(m=>typeof m.text==='string'&&!/密码|私钥|令牌|密钥|验证码|身份证|银行卡|api.?key|bearer |sk-|\d{11}/i.test(m.text)).map(m=>({来源:m.kind==="her"?"哥伦比娅":options.custom?"旅行者":"空",内容:m.text.slice(0,1500),选中:!!m.selected}))
+  if(!source.some(m=>m.选中)||source.filter(m=>m.选中).length!==rows.filter(m=>m.selected).length)return ''
+  const profile=require('./data/dialog-rules.json')
+  const system=profile.memoSUMMARY+(options.auto?profile.memoAUTO:options.retry?profile.memoRETRY:'')
+  const raw=await request({...cfg,session:sessionId()},system,JSON.stringify(source),[],signal)
+  const result=JSON.parse(raw.trim().replace(/^\x60{3}(?:json)?\s*|\x60{3}$/gi,''))
+  if(typeof result.memory!=='string'||!result.memory.trim())return ''
+  const main=result.memory.trim(),next=typeof result.followup==='string'?result.followup.trim():''
+  const s=named(main+(!next||main.includes(next)?'':(/[。！？；]$/.test(main)?'':'。')+next),options.custom)
+  return typeof s==='string'&&s.length<=400&&!/密码|私钥|令牌|密钥|验证码|身份证|银行卡|api.?key|bearer |sk-|\d{11}|^(无|null)$/i.test(s)?s.trim():''
+}
+module.exports = {routes,summarize,defaults,settings,reply,request,sessionId}

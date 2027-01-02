@@ -13,7 +13,7 @@ export function browserAccount(getState,save,changed){
       const previous=state.memory,byText=new Map(previous.map(m=>[m.text,m]))
       const memory=Object.entries(next.items).map(([text,pin])=>{
         const m=byText.get(text)
-        return m?.pin===pin?m:{text,pin}
+        return m?.pin===pin?m:{...m,text,pin}
       })
       state.account=next.account
       state.memory=memory
